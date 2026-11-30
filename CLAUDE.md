@@ -1,0 +1,26 @@
+# B2nd PixelBox (code name PixelMediaBox)
+
+Free iOS video/photo tools: 0 ads, 0 subscription, 0 tracking. Brand series: BananaTheSecond (short: B2nd).
+SwiftUI, iOS 17+, iPhone only, no third-party dependencies. All processing is on-device (AVFoundation, ImageIO, PDFKit).
+
+## Project generation
+- The Xcode project is generated, not committed: `python3 gen_proj.py . com.charleschau.pixelmediabox`
+- Re-run after adding/removing files in Sources/ or editing gen_proj.py.
+- Build settings (version, build number, Info.plist keys, team JAG36BFG9V) live in gen_proj.py.
+- Sources/Info.plist holds only the UILaunchScreen dict; other keys are INFOPLIST_KEY_* in gen_proj.py.
+
+## Build & verify
+- Simulator build: `NO_RUN=1 ./build.sh` (prints BUILD_OK on success).
+- Build + launch in simulator: `./build.sh`
+- Always build after changes and fix all errors and warnings before reporting done.
+
+## Code rules
+- Code comments in English only. UI strings are Traditional Chinese.
+- Tools never auto-save to Photos: results go through ResultReviewCard (preview, Save, Share, Discard).
+- Video tools show results in LivePreviewCard (isResult: true) at the top; StatusBannerView sits right below it.
+- Busy state is reported by ActionGradientButton via BusyStateKey and shown by floatingBusyOverlay().
+- External links live only in AppLinks (SupportView.swift). No donation/payment links (App Store 3.1.1).
+- Keep PrivacyInfo.xcprivacy accurate when adding required-reason APIs.
+
+## Git
+- Work on a feature branch, commit with clear messages, push to origin. Do not commit .team_id or build output.
