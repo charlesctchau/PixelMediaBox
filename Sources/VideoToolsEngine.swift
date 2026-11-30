@@ -427,6 +427,18 @@ enum ExtractOutputMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// AVFoundation reader/writer objects are not Sendable; they are only touched on one serial queue.
+private final class WAVPipe: @unchecked Sendable {
+    let reader: AVAssetReaderTrackOutput
+    let input: AVAssetWriterInput
+    let writer: AVAssetWriter
+    init(reader: AVAssetReaderTrackOutput, input: AVAssetWriterInput, writer: AVAssetWriter) {
+        self.reader = reader
+        self.input = input
+        self.writer = writer
+    }
+}
+
 enum AudioGifExtractEngine {
     static func extractAudio(
         source: URL,
@@ -488,17 +500,18 @@ enum AudioGifExtractEngine {
             writer.startSession(atSourceTime: .zero)
 
             let totalSec = max(0.1, duration.seconds)
+            let pipe = WAVPipe(reader: readerOutput, input: writerInput, writer: writer)
             await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
                 let queue = DispatchQueue(label: "com.pixelmediabox.wavextract")
-                writerInput.requestMediaDataWhenReady(on: queue) {
-                    while writerInput.isReadyForMoreMediaData {
-                        if let sampleBuffer = readerOutput.copyNextSampleBuffer() {
+                pipe.input.requestMediaDataWhenReady(on: queue) {
+                    while pipe.input.isReadyForMoreMediaData {
+                        if let sampleBuffer = pipe.reader.copyNextSampleBuffer() {
                             let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
                             onProgress(min(0.99, max(0, pts / totalSec)))
-                            writerInput.append(sampleBuffer)
+                            pipe.input.append(sampleBuffer)
                         } else {
-                            writerInput.markAsFinished()
-                            writer.finishWriting {
+                            pipe.input.markAsFinished()
+                            pipe.writer.finishWriting {
                                 cont.resume()
                             }
                             break
