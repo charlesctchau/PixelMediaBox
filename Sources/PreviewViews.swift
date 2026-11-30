@@ -57,16 +57,18 @@ struct LivePreviewCard: View {
     var aspectCrop: CGFloat? = nil
     var rotationDegrees: Int = 0
     var mirror: Bool = false
+    var isResult: Bool = false
 
     @StateObject private var model = LoopingPlayerModel()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "play.tv.fill")
-                Text(label).font(.caption.bold())
+                Image(systemName: isResult ? "checkmark.seal.fill" : "play.tv.fill")
+                    .foregroundStyle(isResult ? .green : .primary)
+                Text(isResult ? "輸出結果（已存入相簿）" : label).font(.caption.bold())
                 Spacer()
-                if rate != 1 {
+                if rate != 1 && !isResult {
                     Text("\(Int(rate))x 即時預覽")
                         .font(.system(.caption2, design: .monospaced)).bold()
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -88,7 +90,8 @@ struct LivePreviewCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(12)
-        .iosGlass(cornerRadius: 20)
+        .iosGlass(cornerRadius: 20, tint: isResult ? .green : .white)
+        .animation(.easeInOut, value: isResult)
         .onAppear {
             model.load(url)
             model.play(rate: rate)
@@ -136,11 +139,11 @@ struct BusyProgressPanel: View {
     let colors: [Color]
 
     private let quips = [
-        "香蕉王正在全力加工中…",
+        "Banana2nd 正在全力加工中…",
         "像素小精靈搬運影格中…",
         "請勿鎖屏，香蕉正在變身！",
         "本機運算中，0 位元上傳雲端",
-        "快好了…香蕉王在擦汗"
+        "快好了…Banana2nd 在擦汗"
     ]
 
     var body: some View {
@@ -148,12 +151,8 @@ struct BusyProgressPanel: View {
             let t = context.date.timeIntervalSinceReferenceDate
             let quip = quips[Int(t / 2.5) % quips.count]
             VStack(spacing: 12) {
-                Image("BananaMascot")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 96)
-                    .offset(y: -abs(sin(t * 4)) * 14)        // hop
-                    .rotationEffect(.degrees(sin(t * 4) * 6)) // wobble
+                PixelMascotView(height: 88, fps: 8)
+                    .offset(y: -abs(sin(t * 4)) * 10)   // hop
 
                 if let progress {
                     Text("\(Int(min(1, max(0, progress)) * 100))%")
@@ -211,4 +210,64 @@ struct StripedProgressBar: View {
             }
         }
     }
+}
+
+// MARK: - Animated pixel mascot (Banana2nd)
+
+/// Sprite-style animation: stepped bob, phone wave and an occasional blink.
+struct PixelMascotView: View {
+    var height: CGFloat = 48
+    var fps: Double = 6
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0 / fps)) { context in
+            let tick = Int(context.date.timeIntervalSinceReferenceDate * fps)
+            let bob: [CGFloat] = [0, -1, -2, -1]
+            // One sprite pixel in points, so the bob moves in whole pixels.
+            let unit = height / 34
+            let frame: String = (tick % 24 == 0)
+                ? "PixelBananaBlink"
+                : ((tick / 4) % 2 == 0 ? "PixelBanana" : "PixelBananaWave")
+            Image(frame)
+                .resizable()
+                .interpolation(.none)
+                .scaledToFit()
+                .frame(height: height)
+                .offset(y: bob[tick % bob.count] * unit)
+        }
+    }
+}
+
+// MARK: - Floating busy overlay plumbing
+
+struct BusyState: Equatable {
+    let progress: Double?
+    let colors: [Color]
+}
+
+struct BusyStateKey: PreferenceKey {
+    static let defaultValue: BusyState? = nil
+    static func reduce(value: inout BusyState?, nextValue: () -> BusyState?) {
+        value = value ?? nextValue()
+    }
+}
+
+extension View {
+    /// Shows the busy panel floating in the center of this view while any child reports work.
+    func floatingBusyOverlay() -> some View {
+        overlayPreferenceValue(BusyStateKey.self) { state in
+            if let state {
+                ZStack {
+                    Color.black.opacity(0.25).ignoresSafeArea()
+                    BusyProgressPanel(progress: state.progress, colors: state.colors)
+                        .padding(.horizontal, 32)
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+func isVideoFile(_ url: URL) -> Bool {
+    ["mov", "mp4", "m4v"].contains(url.pathExtension.lowercased())
 }

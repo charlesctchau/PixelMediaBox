@@ -171,16 +171,14 @@ struct ContentView: View {
                     .padding(.top, 8)
 
                     HStack(spacing: 14) {
-                        Image("BananaMascot")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 64, height: 72)
-                            .padding(4)
+                        PixelMascotView(height: 46)
+                            .frame(width: 52, height: 52)
+                            .padding(6)
                         .background(Color.white.opacity(0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("BANANA KING")
+                            Text("BANANA2ND")
                                 .font(.system(.caption2, design: .monospaced))
                                 .fontWeight(.bold)
                                 .foregroundStyle(.orange)
@@ -361,6 +359,7 @@ struct ToolWorkspaceSheet: View {
                 .padding(18)
             }
         }
+        .floatingBusyOverlay()
     }
 }
 

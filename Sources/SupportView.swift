@@ -86,10 +86,7 @@ struct SupportView: View {
                             .iosGlass(cornerRadius: 12)
                     }
 
-                    Image("BananaMascot")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 160)
+                    PixelMascotView(height: 110)
 
                     Text(isFirstTimeCard ? "嗶嗶！你已經用我完成 5 次任務了！" : "關於 \(AppLinks.brand)")
                         .font(.system(.title3, design: .rounded).bold())

@@ -44,8 +44,9 @@ struct SplashView: View {
             VStack(spacing: 18) {
                 Image("LaunchLogo")
                     .resizable()
+                    .interpolation(.none)
                     .scaledToFit()
-                    .frame(width: 200)
+                    .frame(width: 189)   // matches LaunchLogo @1x so launch -> splash has no jump
                     .scaleEffect(appear ? 1.0 : 0.85)
                     .rotationEffect(.degrees(appear ? 0 : -6))
                 Text("BANANA2ND PIXEL")

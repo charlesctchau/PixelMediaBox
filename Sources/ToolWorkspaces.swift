@@ -53,7 +53,9 @@ struct SpeedWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let sourceURL {
+            if let out = outputURL, isVideoFile(out) {
+                LivePreviewCard(url: out, isResult: true)
+            } else if let sourceURL {
                 LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: "加速效果預覽")
             }
 
@@ -260,6 +262,10 @@ struct TrimMergeWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
+            if let out = outputURL, isVideoFile(out) {
+                LivePreviewCard(url: out, isResult: true)
+            }
+
             if !clips.isEmpty {
                 VStack(spacing: 12) {
                     ForEach($clips) { $clip in
@@ -422,7 +428,9 @@ struct VideoCompressWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let sourceURL {
+            if let out = outputURL, isVideoFile(out) {
+                LivePreviewCard(url: out, isResult: true)
+            } else if let sourceURL {
                 LivePreviewCard(url: sourceURL, label: "原片預覽")
             }
 
@@ -552,7 +560,9 @@ struct VideoTransformWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let sourceURL {
+            if let out = outputURL, isVideoFile(out) {
+                LivePreviewCard(url: out, isResult: true)
+            } else if let sourceURL {
                 LivePreviewCard(
                     url: sourceURL,
                     label: "裁切 / 旋轉效果預覽（黃框內為輸出範圍）",
@@ -687,7 +697,9 @@ struct AudioGifExtractWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let sourceURL {
+            if let out = outputURL, isVideoFile(out) {
+                LivePreviewCard(url: out, isResult: true)
+            } else if let sourceURL {
                 LivePreviewCard(url: sourceURL, label: "原片預覽")
             }
 
@@ -1285,14 +1297,8 @@ struct ActionGradientButton: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            if isBusy {
-                BusyProgressPanel(progress: progress, colors: colors)
-                    .transition(.scale.combined(with: .opacity))
-            }
-            mainButton
-        }
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isBusy)
+        mainButton
+            .preference(key: BusyStateKey.self, value: isBusy ? BusyState(progress: progress, colors: colors) : nil)
     }
 
     private var mainButton: some View {
@@ -1346,9 +1352,6 @@ struct StatusBannerView: View {
                     .foregroundStyle(.red)
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
-            }
-            if let shareURL, ["mov", "mp4", "m4v"].contains(shareURL.pathExtension.lowercased()) {
-                LivePreviewCard(url: shareURL, label: "輸出結果")
             }
             if let shareURL {
                 Button {
