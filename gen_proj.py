@@ -36,7 +36,8 @@ def read_team_id():
         f = os.path.join(base, ".team_id")
         if os.path.isfile(f):
             return open(f, encoding="utf-8").read().strip()
-    return ""
+    # Default team (Team IDs are not secret); override with TEAM_ID or .team_id
+    return "JAG36BFG9V"
 
 team_id = read_team_id()
 assets_child = f"{assets_ref}, " if has_assets else ""
