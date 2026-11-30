@@ -144,7 +144,10 @@ struct SpeedWorkspaceView: View {
                 startExport()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -217,9 +220,8 @@ struct SpeedWorkspaceView: View {
                 ) { p in
                     Task { @MainActor in progress = p }
                 }
-                try await PhotoLibrarySaver.saveVideo(out)
                 outputURL = out
-                resultMessage = "完成！已存入相簿（\(FormatHelper.fileSizeString(url: out))）"
+                resultMessage = "完成（\(FormatHelper.fileSizeString(url: out))），請預覽後選擇儲存"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -337,7 +339,10 @@ struct TrimMergeWorkspaceView: View {
                 startExport()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -378,9 +383,8 @@ struct TrimMergeWorkspaceView: View {
                 let out = try await TrimMergeEngine.export(clips: snapshot, fill: fill) { p in
                     Task { @MainActor in progress = p }
                 }
-                try await PhotoLibrarySaver.saveVideo(out)
                 outputURL = out
-                resultMessage = "完成！已存入相簿（\(FormatHelper.fileSizeString(url: out))）"
+                resultMessage = "完成（\(FormatHelper.fileSizeString(url: out))），請預覽後選擇儲存"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -483,7 +487,10 @@ struct VideoCompressWorkspaceView: View {
                 startCompress()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -514,13 +521,12 @@ struct VideoCompressWorkspaceView: View {
                 let out = try await VideoCompressEngine.compress(source: src, codec: codec, quality: quality) { p in
                     Task { @MainActor in progress = p }
                 }
-                try await PhotoLibrarySaver.saveVideo(out)
                 outputURL = out
                 let newSize = FormatHelper.fileSizeString(url: out)
                 let grew = FormatHelper.fileSizeBytes(url: out) >= originalSizeBytes
                 resultMessage = grew
-                    ? "完成，但體積沒有變小（\(newSize)）：原片可能已是高壓縮，建議改用「極限瘦身」。已存入相簿"
-                    : "壓縮完成！實際體積：\(newSize)，已存入相簿"
+                    ? "完成，但體積沒有變小（\(newSize)）：原片可能已是高壓縮，建議改用「極限瘦身」"
+                    : "壓縮完成！實際體積：\(newSize)"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -622,7 +628,10 @@ struct VideoTransformWorkspaceView: View {
                 startTransform()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -655,9 +664,8 @@ struct VideoTransformWorkspaceView: View {
                 ) { p in
                     Task { @MainActor in progress = p }
                 }
-                try await PhotoLibrarySaver.saveVideo(out)
                 outputURL = out
-                resultMessage = "完成！已存入相簿"
+                resultMessage = "完成！請預覽後選擇儲存"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -760,7 +768,10 @@ struct AudioGifExtractWorkspaceView: View {
                 startExtract()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -792,19 +803,14 @@ struct AudioGifExtractWorkspaceView: View {
                     ) { p in
                         Task { @MainActor in progress = p }
                     }
-                    var savedToPhotos = true
-                    do { try await PhotoLibrarySaver.saveImageFile(out) } catch { savedToPhotos = false }
-                    let sizeText = FormatHelper.fileSizeString(url: out)
-                    resultMessage = savedToPhotos
-                        ? "GIF 已生成並存入相簿（\(sizeText)）"
-                        : "GIF 已生成（\(sizeText)），但無法存入相簿，請用下方分享按鈕儲存"
+                    resultMessage = "GIF 已生成（\(FormatHelper.fileSizeString(url: out))），請預覽後選擇儲存"
                 } else {
                     out = try await AudioGifExtractEngine.extractAudio(
                         source: src, asWAV: mode == .wav
                     ) { p in
                         Task { @MainActor in progress = p }
                     }
-                    resultMessage = "音訊提取完成（\(FormatHelper.fileSizeString(url: out))），請點下方分享存檔！"
+                    resultMessage = "音訊提取完成（\(FormatHelper.fileSizeString(url: out))）"
                 }
                 outputURL = out
             } catch {
@@ -828,6 +834,7 @@ struct PhotoBatchWorkspaceView: View {
 
     @State private var isProcessing = false
     @State private var progress: Double = 0
+    @State private var outputURLs: [URL] = []
     @State private var resultMessage: String?
     @State private var errorMessage: String?
 
@@ -890,7 +897,10 @@ struct PhotoBatchWorkspaceView: View {
                 startBatch()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: nil)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURLs) {
+                outputURLs = []
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -910,6 +920,7 @@ struct PhotoBatchWorkspaceView: View {
 
     private func startBatch() {
         isProcessing = true
+        outputURLs = []
         progress = 0
         resultMessage = nil
         errorMessage = nil
@@ -924,10 +935,10 @@ struct PhotoBatchWorkspaceView: View {
                 ) { p in
                     Task { @MainActor in progress = p }
                 }
-                try await PhotoLibrarySaver.saveImageFiles(outs)
+                outputURLs = outs
                 let totalOutBytes = outs.reduce(0) { $0 + FormatHelper.fileSizeBytes(url: $1) }
                 let sizeStr = ByteCountFormatter.string(fromByteCount: totalOutBytes, countStyle: .file)
-                resultMessage = "成功處理 \(outs.count) 張照片（總計 \(sizeStr)）並存入相簿！"
+                resultMessage = "成功處理 \(outs.count) 張照片（總計 \(sizeStr)）"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1007,7 +1018,10 @@ struct PrivacyExifWorkspaceView: View {
                 cleanAndSave()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -1031,9 +1045,8 @@ struct PrivacyExifWorkspaceView: View {
         Task {
             do {
                 let cleanURL = try await Task.detached { try PrivacyExifEngine.stripMetadata(url: src) }.value
-                try await PhotoLibrarySaver.saveImageFile(cleanURL)
                 outputURL = cleanURL
-                resultMessage = "已徹底清除 GPS 與相機資訊，並將乾淨照片存入相簿！"
+                resultMessage = "已徹底清除 GPS 與相機資訊！"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1113,7 +1126,10 @@ struct PhotoStitchWorkspaceView: View {
                 generateStitch()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -1147,9 +1163,8 @@ struct PhotoStitchWorkspaceView: View {
                         watermarkText: text, watermarkOpacity: opacity
                     )
                 }.value
-                try await PhotoLibrarySaver.saveImageFile(out)
                 outputURL = out
-                resultMessage = "合成完成（\(FormatHelper.fileSizeString(url: out))），已存入相簿！"
+                resultMessage = "合成完成（\(FormatHelper.fileSizeString(url: out))）"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1212,7 +1227,10 @@ struct ImagesToPDFWorkspaceView: View {
                 buildPDF()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, shareURL: outputURL)
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -1243,7 +1261,7 @@ struct ImagesToPDFWorkspaceView: View {
                     try ImagesToPDFEngine.createPDF(urls: urls, preset: page, scanEnhance: enhance)
                 }.value
                 outputURL = pdf
-                resultMessage = "PDF 生成完成（共 \(urls.count) 頁，\(FormatHelper.fileSizeString(url: pdf))），點下方分享或存至「檔案」！"
+                resultMessage = "PDF 生成完成（共 \(urls.count) 頁，\(FormatHelper.fileSizeString(url: pdf))）"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1335,40 +1353,25 @@ struct ActionGradientButton: View {
 struct StatusBannerView: View {
     let resultMessage: String?
     let errorMessage: String?
-    let shareURL: URL?
-
-    @State private var showShareSheet = false
+    var outputs: [URL] = []
+    var onDiscard: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 10) {
-            if let resultMessage {
-                Label(resultMessage, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.subheadline.bold())
-                    .multilineTextAlignment(.center)
-            }
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
             }
-            if let shareURL {
-                Button {
-                    showShareSheet = true
-                } label: {
-                    Label("分享 / 存至檔案 App", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .iosGlass(cornerRadius: 14, tint: .blue)
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showShareSheet) {
-                    ShareSheet(items: [shareURL])
-                }
+            if !outputs.isEmpty {
+                ResultReviewCard(message: resultMessage, outputs: outputs, onDiscard: onDiscard)
+            } else if let resultMessage {
+                Label(resultMessage, systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.subheadline.bold())
+                    .multilineTextAlignment(.center)
             }
         }
-        .trackSuccess(resultMessage)
     }
 }

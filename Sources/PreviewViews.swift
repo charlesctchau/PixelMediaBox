@@ -66,7 +66,7 @@ struct LivePreviewCard: View {
             HStack {
                 Image(systemName: isResult ? "checkmark.seal.fill" : "play.tv.fill")
                     .foregroundStyle(isResult ? .green : .primary)
-                Text(isResult ? "輸出結果（已存入相簿）" : label).font(.caption.bold())
+                Text(isResult ? "輸出結果預覽（尚未儲存，請到下方選擇）" : label).font(.caption.bold())
                 Spacer()
                 if rate != 1 && !isResult {
                     Text("\(Int(rate))x 即時預覽")
@@ -139,11 +139,11 @@ struct BusyProgressPanel: View {
     let colors: [Color]
 
     private let quips = [
-        "Banana2nd 正在全力加工中…",
+        "BananaTheSecond 正在全力加工中…",
         "像素小精靈搬運影格中…",
         "請勿鎖屏，香蕉正在變身！",
         "本機運算中，0 位元上傳雲端",
-        "快好了…Banana2nd 在擦汗"
+        "快好了…BananaTheSecond 在擦汗"
     ]
 
     var body: some View {
@@ -212,7 +212,7 @@ struct StripedProgressBar: View {
     }
 }
 
-// MARK: - Animated pixel mascot (Banana2nd)
+// MARK: - Animated pixel mascot (BananaTheSecond)
 
 /// Sprite-style animation: stepped bob, phone wave and an occasional blink.
 struct PixelMascotView: View {

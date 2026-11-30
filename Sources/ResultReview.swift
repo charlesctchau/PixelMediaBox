@@ -1,0 +1,226 @@
+import AVKit
+import PDFKit
+import SwiftUI
+import UIKit
+
+// MARK: - Output kind detection
+
+enum OutputKind {
+    case video, gif, image, pdf, audio, other
+
+    init(_ url: URL) {
+        switch url.pathExtension.lowercased() {
+        case "mov", "mp4", "m4v": self = .video
+        case "gif": self = .gif
+        case "jpg", "jpeg", "png", "heic", "heif", "tiff": self = .image
+        case "pdf": self = .pdf
+        case "m4a", "wav", "mp3", "aac": self = .audio
+        default: self = .other
+        }
+    }
+
+    var canSaveToPhotos: Bool { [.video, .gif, .image].contains(self) }
+}
+
+// MARK: - Review card: preview, then Save / Share / Discard
+
+struct ResultReviewCard: View {
+    let message: String?
+    let outputs: [URL]
+    var onDiscard: (() -> Void)?
+
+    @State private var saved = false
+    @State private var saving = false
+    @State private var saveError: String?
+    @State private var showShare = false
+    @State private var confirmDiscard = false
+    @State private var successToken = 0
+
+    private var kind: OutputKind { OutputKind(outputs[0]) }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Image(systemName: "sparkles").foregroundStyle(.orange)
+                Text(message ?? "完成！").font(.subheadline.bold())
+                Spacer()
+            }
+
+            // Video previews already play in the tool's preview card above.
+            if kind != .video {
+                ResultPreviewView(outputs: outputs, kind: kind)
+            }
+
+            if let saveError {
+                Text(saveError).font(.caption).foregroundStyle(.red)
+            }
+
+            HStack(spacing: 10) {
+                if kind.canSaveToPhotos {
+                    actionButton(saved ? "已存入相簿" : (saving ? "儲存中…" : "存入相簿"),
+                                 icon: saved ? "checkmark.circle.fill" : "square.and.arrow.down",
+                                 tint: saved ? .green : .blue) {
+                        save()
+                    }
+                    .disabled(saved || saving)
+                }
+                actionButton(kind.canSaveToPhotos ? "分享" : "分享 / 存至檔案",
+                             icon: "square.and.arrow.up", tint: .purple) {
+                    showShare = true
+                }
+                if onDiscard != nil {
+                    actionButton("捨棄", icon: "trash", tint: .red) {
+                        if saved { discard() } else { confirmDiscard = true }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .iosGlass(cornerRadius: 20, tint: .green)
+        .sheet(isPresented: $showShare, onDismiss: { successToken += 1 }) {
+            ShareSheet(items: outputs)
+        }
+        .confirmationDialog("捨棄這個結果？尚未儲存的檔案會被刪除。", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("捨棄", role: .destructive) { discard() }
+            Button("取消", role: .cancel) {}
+        }
+        .trackSuccess(successToken)
+        .onChange(of: outputs) { _, _ in
+            saved = false
+            saveError = nil
+        }
+    }
+
+    private func save() {
+        saving = true
+        saveError = nil
+        Task {
+            do {
+                if kind == .video {
+                    for u in outputs { try await PhotoLibrarySaver.saveVideo(u) }
+                } else {
+                    try await PhotoLibrarySaver.saveImageFiles(outputs)
+                }
+                saved = true
+                successToken += 1
+            } catch {
+                saveError = error.localizedDescription
+            }
+            saving = false
+        }
+    }
+
+    private func discard() {
+        for u in outputs { try? FileManager.default.removeItem(at: u) }
+        onDiscard?()
+    }
+
+    private func actionButton(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.headline)
+                Text(title).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .iosGlass(cornerRadius: 14, tint: tint)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Per-type previews
+
+struct ResultPreviewView: View {
+    let outputs: [URL]
+    let kind: OutputKind
+
+    var body: some View {
+        Group {
+            switch kind {
+            case .gif:
+                AnimatedGIFView(url: outputs[0])
+                    .frame(height: 240)
+            case .image:
+                if outputs.count == 1 {
+                    ZoomableImage(url: outputs[0]).frame(height: 300)
+                } else {
+                    TabView {
+                        ForEach(outputs, id: \.self) { u in
+                            ZoomableImage(url: u)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .always))
+                    .frame(height: 300)
+                }
+            case .pdf:
+                PDFPreview(url: outputs[0]).frame(height: 360)
+            case .audio:
+                VideoPlayer(player: AVPlayer(url: outputs[0]))
+                    .frame(height: 64)
+            case .video, .other:
+                EmptyView()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color.black.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+struct ZoomableImage: View {
+    let url: URL
+    var body: some View {
+        if let img = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: img).resizable().scaledToFit()
+        } else {
+            Text("無法預覽圖片").font(.caption)
+        }
+    }
+}
+
+struct AnimatedGIFView: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> UIImageView {
+        let v = UIImageView()
+        v.contentMode = .scaleAspectFit
+        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        v.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        v.image = Self.animatedImage(url)
+        return v
+    }
+
+    func updateUIView(_ uiView: UIImageView, context: Context) {}
+
+    static func animatedImage(_ url: URL) -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let count = CGImageSourceGetCount(src)
+        var frames: [UIImage] = []
+        var total: Double = 0
+        for i in 0..<count {
+            guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
+            let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]
+            let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+            total += max(0.02, delay)
+            frames.append(UIImage(cgImage: cg))
+        }
+        return UIImage.animatedImage(with: frames, duration: total)
+    }
+}
+
+struct PDFPreview: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> PDFView {
+        let v = PDFView()
+        v.autoScales = true
+        v.displayMode = .singlePageContinuous
+        v.document = PDFDocument(url: url)
+        return v
+    }
+
+    func updateUIView(_ uiView: PDFView, context: Context) {}
+}

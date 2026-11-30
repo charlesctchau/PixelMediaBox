@@ -142,9 +142,7 @@ struct ContentView: View {
                 VStack(spacing: 18) {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("B2ND PIXELBOX")
-                                .font(.system(.title2, design: .monospaced))
-                                .fontWeight(.black)
+                            AnimatedBrandTitle(text: "B2ND PIXELBOX")
                             Text("100% 離線原生引擎 • 9 大工具全開")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -178,7 +176,7 @@ struct ContentView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("BANANA2ND")
+                            Text("BANANATHESECOND")
                                 .font(.system(.caption2, design: .monospaced))
                                 .fontWeight(.bold)
                                 .foregroundStyle(.orange)

@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Brand & external links (edit here only)
 
 enum AppLinks {
-    static let brand = "Banana2nd"
+    static let brand = "BananaTheSecond"
     static let youtube = "https://www.youtube.com/@charlesctchau"
     static let website = "https://www.ctchau.com/"
     static let instagram = "https://ig.me/m/charlesctchau"
@@ -24,9 +24,9 @@ enum SupportPrompt {
     static let cardThreshold = 5
 }
 
-/// Attach once to a view that shows success messages; counts successful exports.
+/// Counts a success each time `token` increases (save or share of a result).
 struct SuccessTracker: ViewModifier {
-    let resultMessage: String?
+    let token: Int
     @AppStorage(SupportPrompt.countKey) private var successCount = 0
     @AppStorage(SupportPrompt.cardShownKey) private var cardShown = false
     @Environment(\.requestReview) private var requestReview
@@ -34,8 +34,8 @@ struct SuccessTracker: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: resultMessage) { _, newValue in
-                guard newValue != nil else { return }
+            .onChange(of: token) { old, new in
+                guard new > old else { return }
                 successCount += 1
                 if successCount == SupportPrompt.reviewThreshold {
                     // System decides whether to actually show it (max 3 times / year).
@@ -53,8 +53,8 @@ struct SuccessTracker: ViewModifier {
 }
 
 extension View {
-    func trackSuccess(_ resultMessage: String?) -> some View {
-        modifier(SuccessTracker(resultMessage: resultMessage))
+    func trackSuccess(_ token: Int) -> some View {
+        modifier(SuccessTracker(token: token))
     }
 }
 
