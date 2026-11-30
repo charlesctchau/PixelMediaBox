@@ -5,9 +5,9 @@
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
-		<string>LaunchBackground</string>
+		<string>LaunchWhite</string>
 		<key>UIImageName</key>
-		<string>LaunchLogo</string>
+		<string>LaunchPixel</string>
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<true/>
 	</dict>

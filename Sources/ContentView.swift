@@ -317,6 +317,7 @@ struct ToolWorkspaceSheet: View {
         ZStack {
             MeshBackdropView().ignoresSafeArea()
 
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 18) {
                     HStack {
@@ -332,6 +333,7 @@ struct ToolWorkspaceSheet: View {
                             .padding(.vertical, 6)
                             .iosGlass(cornerRadius: 12)
                     }
+                    .id("sheetTop")
 
                     switch tool.kind {
                     case .speed:
@@ -355,6 +357,12 @@ struct ToolWorkspaceSheet: View {
                     }
                 }
                 .padding(18)
+            }
+            .onPreferenceChange(ResultShownKey.self) { url in
+                // Jump back to the top so the result preview and its Save/Discard buttons are visible.
+                guard url != nil else { return }
+                withAnimation(.easeInOut) { proxy.scrollTo("sheetTop", anchor: .top) }
+            }
             }
         }
         .floatingBusyOverlay()

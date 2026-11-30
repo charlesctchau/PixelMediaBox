@@ -85,6 +85,7 @@ struct ResultReviewCard: View {
             Button("取消", role: .cancel) {}
         }
         .trackSuccess(successToken)
+        .preference(key: ResultShownKey.self, value: outputs.first)
         .onChange(of: outputs) { _, _ in
             saved = false
             saveError = nil
@@ -179,35 +180,49 @@ struct ZoomableImage: View {
     }
 }
 
-struct AnimatedGIFView: UIViewRepresentable {
+/// Pure SwiftUI GIF player: decodes frames once, then steps through them on a timeline.
+struct AnimatedGIFView: View {
     let url: URL
+    @State private var frames: [UIImage] = []
+    @State private var frameDuration: Double = 0.1
 
-    func makeUIView(context: Context) -> UIImageView {
-        let v = UIImageView()
-        v.contentMode = .scaleAspectFit
-        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        v.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        v.image = Self.animatedImage(url)
-        return v
+    var body: some View {
+        Group {
+            if frames.isEmpty {
+                ProgressView()
+            } else {
+                TimelineView(.periodic(from: .now, by: frameDuration)) { ctx in
+                    let i = Int(ctx.date.timeIntervalSinceReferenceDate / frameDuration) % frames.count
+                    Image(uiImage: frames[i])
+                        .resizable()
+                        .scaledToFit()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: url) {
+            let decoded = await Task.detached { Self.decode(url) }.value
+            frames = decoded.frames
+            frameDuration = decoded.delay
+        }
     }
 
-    func updateUIView(_ uiView: UIImageView, context: Context) {}
-
-    static func animatedImage(_ url: URL) -> UIImage? {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let count = CGImageSourceGetCount(src)
+    nonisolated static func decode(_ url: URL) -> (frames: [UIImage], delay: Double) {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return ([], 0.1) }
         var frames: [UIImage] = []
-        var total: Double = 0
-        for i in 0..<count {
+        var delay = 0.1
+        for i in 0..<CGImageSourceGetCount(src) {
             guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
-            let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]
-            let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
-            let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
-                ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
-            total += max(0.02, delay)
+            if i == 0,
+               let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any],
+               let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+                let d = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                    ?? (gif[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+                delay = max(0.02, d)
+            }
             frames.append(UIImage(cgImage: cg))
         }
-        return UIImage.animatedImage(with: frames, duration: total)
+        return (frames, delay)
     }
 }
 
@@ -223,4 +238,11 @@ struct PDFPreview: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PDFView, context: Context) {}
+}
+
+struct ResultShownKey: PreferenceKey {
+    static let defaultValue: URL? = nil
+    static func reduce(value: inout URL?, nextValue: () -> URL?) {
+        value = value ?? nextValue()
+    }
 }

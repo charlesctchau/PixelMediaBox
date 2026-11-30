@@ -42,7 +42,7 @@ struct SplashView: View {
         ZStack {
             Color.white.ignoresSafeArea()
             PixelParticleField().ignoresSafeArea()
-            Image("LaunchLogo")
+            Image("LaunchPixel")
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()

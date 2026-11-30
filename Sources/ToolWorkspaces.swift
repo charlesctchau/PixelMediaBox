@@ -55,8 +55,13 @@ struct SpeedWorkspaceView: View {
 
             if let out = outputURL, isVideoFile(out) {
                 LivePreviewCard(url: out, isResult: true)
-            } else if let sourceURL {
+            } else if outputURL == nil, let sourceURL {
                 LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: "加速效果預覽")
+            }
+
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -144,10 +149,6 @@ struct SpeedWorkspaceView: View {
                 startExport()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -268,6 +269,11 @@ struct TrimMergeWorkspaceView: View {
                 LivePreviewCard(url: out, isResult: true)
             }
 
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
+
             if !clips.isEmpty {
                 VStack(spacing: 12) {
                     ForEach($clips) { $clip in
@@ -339,10 +345,6 @@ struct TrimMergeWorkspaceView: View {
                 startExport()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -434,8 +436,13 @@ struct VideoCompressWorkspaceView: View {
 
             if let out = outputURL, isVideoFile(out) {
                 LivePreviewCard(url: out, isResult: true)
-            } else if let sourceURL {
+            } else if outputURL == nil, let sourceURL {
                 LivePreviewCard(url: sourceURL, label: "原片預覽")
+            }
+
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -487,10 +494,6 @@ struct VideoCompressWorkspaceView: View {
                 startCompress()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -568,7 +571,7 @@ struct VideoTransformWorkspaceView: View {
 
             if let out = outputURL, isVideoFile(out) {
                 LivePreviewCard(url: out, isResult: true)
-            } else if let sourceURL {
+            } else if outputURL == nil, let sourceURL {
                 LivePreviewCard(
                     url: sourceURL,
                     label: "裁切 / 旋轉效果預覽（黃框內為輸出範圍）",
@@ -576,6 +579,11 @@ struct VideoTransformWorkspaceView: View {
                     rotationDegrees: rotationDegrees,
                     mirror: mirrorHorizontal
                 )
+            }
+
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -628,10 +636,6 @@ struct VideoTransformWorkspaceView: View {
                 startTransform()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -707,8 +711,13 @@ struct AudioGifExtractWorkspaceView: View {
 
             if let out = outputURL, isVideoFile(out) {
                 LivePreviewCard(url: out, isResult: true)
-            } else if let sourceURL {
+            } else if outputURL == nil, let sourceURL {
                 LivePreviewCard(url: sourceURL, label: "原片預覽")
+            }
+
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -768,10 +777,6 @@ struct AudioGifExtractWorkspaceView: View {
                 startExtract()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -852,6 +857,11 @@ struct PhotoBatchWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isProcessing)
 
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURLs) {
+                outputURLs = []
+                resultMessage = nil
+            }
+
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text("解析度縮放比例").font(.headline)
@@ -897,10 +907,6 @@ struct PhotoBatchWorkspaceView: View {
                 startBatch()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURLs) {
-                outputURLs = []
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -973,6 +979,11 @@ struct PrivacyExifWorkspaceView: View {
             }
             .buttonStyle(.plain)
 
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
+
             if let report {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -1018,10 +1029,6 @@ struct PrivacyExifWorkspaceView: View {
                 cleanAndSave()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -1085,6 +1092,11 @@ struct PhotoStitchWorkspaceView: View {
             }
             .buttonStyle(.plain)
 
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
+
             VStack(alignment: .leading, spacing: 14) {
                 Text("拼接方向").font(.headline)
                 Picker("Direction", selection: $direction) {
@@ -1126,10 +1138,6 @@ struct PhotoStitchWorkspaceView: View {
                 generateStitch()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -1201,6 +1209,11 @@ struct ImagesToPDFWorkspaceView: View {
             }
             .buttonStyle(.plain)
 
+            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                outputURL = nil
+                resultMessage = nil
+            }
+
             VStack(alignment: .leading, spacing: 14) {
                 Text("PDF 頁面版型").font(.headline)
                 Picker("Preset", selection: $preset) {
@@ -1227,10 +1240,6 @@ struct ImagesToPDFWorkspaceView: View {
                 buildPDF()
             }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
-            }
         }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
