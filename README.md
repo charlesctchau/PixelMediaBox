@@ -7,3 +7,7 @@
 3. Simulator tip: drag video/photo files onto the Simulator window to add them to Photos.
 
 If you add a new .swift file under Sources/, re-run gen_proj.py.
+
+## Signing team
+Put your Apple Developer Team ID in a local `.team_id` file (git-ignored) so gen_proj.py keeps it:
+`echo YOURTEAMID > .team_id`

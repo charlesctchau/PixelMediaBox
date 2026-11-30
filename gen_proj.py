@@ -27,11 +27,22 @@ cfg_p, cfg_t, pd_id, pr_id, td_id, tr_id, phase_id = [gen_id() for _ in range(7)
 has_assets = os.path.isdir(os.path.join(src_root, "Assets.xcassets"))
 has_resources = has_assets or bool(resource_files)
 assets_ref, assets_bf, res_phase = [gen_id() for _ in range(3)]
-team_id = os.environ.get("TEAM_ID") or "P746VDCRJV"
+def read_team_id():
+    # Priority: TEAM_ID env var, then local .team_id file (git-ignored); empty means pick in Xcode.
+    env = os.environ.get("TEAM_ID", "").strip()
+    if env:
+        return env
+    for base in (src_root, os.path.dirname(os.path.abspath(__file__))):
+        f = os.path.join(base, ".team_id")
+        if os.path.isfile(f):
+            return open(f, encoding="utf-8").read().strip()
+    return ""
+
+team_id = read_team_id()
 assets_child = f"{assets_ref}, " if has_assets else ""
 res_extra = f", {res_phase}" if has_resources else ""
 target_extras = (
-    f"DEVELOPMENT_TEAM = {team_id}; INFOPLIST_KEY_CFBundleDisplayName = \"PixelBox\"; "
+    (f"DEVELOPMENT_TEAM = {team_id}; " if team_id else "") + f"INFOPLIST_KEY_CFBundleDisplayName = \"PixelBox\"; "
     + ("ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; " if has_assets else "")
 )
 frefs = {f: gen_id() for f in swift_files + resource_files}
