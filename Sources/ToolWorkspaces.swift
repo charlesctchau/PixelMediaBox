@@ -329,7 +329,7 @@ struct TrimMergeWorkspaceView: View {
             }
 
             ActionGradientButton(
-                title: isExporting ? "剪輯合成中 \(Int(progress * 100))%" : (clips.count > 1 ? "合併並存入相簿（會重新編碼）" : "光速裁切並存入相簿"),
+                title: isExporting ? "剪輯合成中 \(Int(progress * 100))%" : (clips.count > 1 ? "開始合併（會重新編碼）" : "開始光速裁切"),
                 icon: "scissors",
                 colors: [.pink, .orange],
                 isBusy: isExporting,
@@ -477,7 +477,7 @@ struct VideoCompressWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? "硬體壓縮中 \(Int(progress * 100))%" : "開始壓縮並存入相簿",
+                title: isExporting ? "硬體壓縮中 \(Int(progress * 100))%" : "開始壓縮",
                 icon: "arrow.down.right.and.arrow.up.left",
                 colors: [.green, .mint],
                 isBusy: isExporting,
@@ -618,7 +618,7 @@ struct VideoTransformWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? "渲染中 \(Int(progress * 100))%" : "輸出畫面並存入相簿",
+                title: isExporting ? "渲染中 \(Int(progress * 100))%" : "開始輸出畫面",
                 icon: "crop.rotate",
                 colors: [.cyan, .blue],
                 isBusy: isExporting,
@@ -758,7 +758,7 @@ struct AudioGifExtractWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? "轉換中 \(Int(progress * 100))%" : "立即生成並分享/儲存",
+                title: isExporting ? "轉換中 \(Int(progress * 100))%" : "立即生成",
                 icon: mode == .gif ? "sparkles" : "waveform",
                 colors: [.purple, .indigo],
                 isBusy: isExporting,
@@ -887,7 +887,7 @@ struct PhotoBatchWorkspaceView: View {
             .allowsHitTesting(!isProcessing)
 
             ActionGradientButton(
-                title: isProcessing ? "批次轉換中 \(Int(progress * 100))%" : "批次處理並存入相簿",
+                title: isProcessing ? "批次轉換中 \(Int(progress * 100))%" : "開始批次處理",
                 icon: "photo.stack.fill",
                 colors: [.yellow, .orange],
                 isBusy: isProcessing,
@@ -1009,7 +1009,7 @@ struct PrivacyExifWorkspaceView: View {
             }
 
             ActionGradientButton(
-                title: "一鍵抹除所有隱私資訊並儲存",
+                title: "一鍵抹除所有隱私資訊",
                 icon: "eye.slash.fill",
                 colors: [.indigo, .purple],
                 isBusy: isBusy,
@@ -1117,7 +1117,7 @@ struct PhotoStitchWorkspaceView: View {
             .iosGlass(cornerRadius: 22)
 
             ActionGradientButton(
-                title: "合成長圖並存入相簿",
+                title: "開始合成長圖",
                 icon: "rectangle.split.1x2.fill",
                 colors: [.mint, .teal],
                 isBusy: isBusy,
