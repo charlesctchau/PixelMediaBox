@@ -93,8 +93,8 @@ struct SpeedWorkspaceView: View {
                     .buttonStyle(.plain)
                 }
 
-                if audioMode == .pitchCorrected && speedMultiplier > SpeedEngine.maxPitchCorrectedSpeed {
-                    Text("音調修正最高支援 32x，超過時輸出會自動靜音。")
+                if (audioMode == .pitchCorrected || audioMode == .keepFast) && speedMultiplier > SpeedEngine.maxPitchCorrectedSpeed {
+                    Text("原聲最高支援 32x，超過時輸出會自動靜音。")
                         .font(.caption).foregroundStyle(.orange)
                 }
 
@@ -1276,6 +1276,11 @@ struct ActionGradientButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
+        .onChange(of: isBusy) { _, busy in
+            // Screen lock suspends AVFoundation exports, so keep the device awake while busy.
+            UIApplication.shared.isIdleTimerDisabled = busy
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
 
@@ -1316,5 +1321,6 @@ struct StatusBannerView: View {
                 }
             }
         }
+        .trackSuccess(resultMessage)
     }
 }

@@ -9,6 +9,10 @@ swift_files = sorted(
     f for f in os.listdir(sources_dir)
     if f.endswith(".swift") and os.path.isfile(os.path.join(sources_dir, f))
 )
+resource_files = sorted(
+    f for f in os.listdir(sources_dir)
+    if f.endswith(".xcprivacy") and os.path.isfile(os.path.join(sources_dir, f))
+)
 if not swift_files:
     raise SystemExit("No .swift files found under Sources/")
 
@@ -21,16 +25,17 @@ os.makedirs(proj_dir, exist_ok=True)
 main_g, src_g, prod_g, app_ref, target_id, proj_id = [gen_id() for _ in range(6)]
 cfg_p, cfg_t, pd_id, pr_id, td_id, tr_id, phase_id = [gen_id() for _ in range(7)]
 has_assets = os.path.isdir(os.path.join(src_root, "Assets.xcassets"))
+has_resources = has_assets or bool(resource_files)
 assets_ref, assets_bf, res_phase = [gen_id() for _ in range(3)]
 team_id = os.environ.get("TEAM_ID") or "P746VDCRJV"
 assets_child = f"{assets_ref}, " if has_assets else ""
-res_extra = f", {res_phase}" if has_assets else ""
+res_extra = f", {res_phase}" if has_resources else ""
 target_extras = (
     f"DEVELOPMENT_TEAM = {team_id}; INFOPLIST_KEY_CFBundleDisplayName = \"Pixel Media Box\"; "
     + ("ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; " if has_assets else "")
 )
-frefs = {f: gen_id() for f in swift_files}
-bfiles = {f: gen_id() for f in swift_files}
+frefs = {f: gen_id() for f in swift_files + resource_files}
+bfiles = {f: gen_id() for f in swift_files + resource_files}
 
 pbx = [
     "// !$*UTF8*$!",
@@ -42,23 +47,30 @@ for f in swift_files:
     pbx.append(f"\t\t{bfiles[f]} /* {f} */ = {{isa = PBXBuildFile; fileRef = {frefs[f]}; }};")
     pbx.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {f}; sourceTree = \"<group>\"; }};")
 
+for f in resource_files:
+    pbx.append(f"\t\t{bfiles[f]} /* {f} in Resources */ = {{isa = PBXBuildFile; fileRef = {frefs[f]}; }};")
+    pbx.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = text.xml; path = {f}; sourceTree = \"<group>\"; }};")
+
+res_files = [bfiles[f] for f in resource_files]
 if has_assets:
     pbx.append(f"\t\t{assets_bf} /* Assets.xcassets in Resources */ = {{isa = PBXBuildFile; fileRef = {assets_ref}; }};")
     pbx.append(f"\t\t{assets_ref} /* Assets.xcassets */ = {{isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = \"<group>\"; }};")
-    pbx.append(f"\t\t{res_phase} = {{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({assets_bf}); runOnlyForDeploymentPostprocessing = 0; }};")
+    res_files.append(assets_bf)
+if has_resources:
+    pbx.append(f"\t\t{res_phase} = {{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({', '.join(res_files)}); runOnlyForDeploymentPostprocessing = 0; }};")
 
 pbx += [
     f"\t\t{app_ref} /* PixelMediaBox.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PixelMediaBox.app; sourceTree = BUILT_PRODUCTS_DIR; }};",
     f"\t\t{main_g} = {{isa = PBXGroup; children = ({src_g}, {assets_child}{prod_g}); sourceTree = \"<group>\"; }};",
     f"\t\t{prod_g} /* Products */ = {{isa = PBXGroup; children = ({app_ref}); name = Products; sourceTree = \"<group>\"; }};",
     f"\t\t{src_g} = {{isa = PBXGroup; children = ({', '.join(frefs.values())}); path = Sources; sourceTree = \"<group>\"; }};",
-    f"\t\t{phase_id} = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({', '.join(bfiles.values())}); runOnlyForDeploymentPostprocessing = 0; }};",
+    f"\t\t{phase_id} = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({', '.join(bfiles[f] for f in swift_files)}); runOnlyForDeploymentPostprocessing = 0; }};",
     f"\t\t{target_id} = {{isa = PBXNativeTarget; buildConfigurationList = {cfg_t}; buildPhases = ({phase_id}{res_extra}); buildRules = (); dependencies = (); name = PixelMediaBox; productName = PixelMediaBox; productReference = {app_ref}; productType = \"com.apple.product-type.application\"; }};",
     f"\t\t{proj_id} = {{isa = PBXProject; buildConfigurationList = {cfg_p}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = {main_g}; productRefGroup = {prod_g}; projectDirPath = \"\"; projectRoot = \"\"; targets = ({target_id}); }};",
     f"\t\t{pd_id} = {{isa = XCBuildConfiguration; buildSettings = {{ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }}; name = Debug; }};",
     f"\t\t{pr_id} = {{isa = XCBuildConfiguration; buildSettings = {{ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }}; name = Release; }};",
-    f"\t\t{td_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Pixel Media Box saves your processed videos to your photo library.\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait\"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1\"; }}; name = Debug; }};",
-    f"\t\t{tr_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Pixel Media Box saves your processed videos to your photo library.\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait\"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1\"; }}; name = Release; }};",
+    f"\t\t{td_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Saves your processed videos and photos to your photo library.\"; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait\"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1\"; }}; name = Debug; }};",
+    f"\t\t{tr_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Saves your processed videos and photos to your photo library.\"; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait\"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1\"; }}; name = Release; }};",
     f"\t\t{cfg_p} = {{isa = XCConfigurationList; buildConfigurations = ({pd_id}, {pr_id}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};",
     f"\t\t{cfg_t} = {{isa = XCConfigurationList; buildConfigurations = ({td_id}, {tr_id}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};",
     "\t};",

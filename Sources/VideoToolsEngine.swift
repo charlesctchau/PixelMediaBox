@@ -37,6 +37,8 @@ enum TrimMergeEngine {
 
         var cursor = CMTime.zero
         var firstTransform: CGAffineTransform?
+        // Per-segment orientation info, used to normalize mixed portrait/landscape clips.
+        var segments: [(start: CMTime, transform: CGAffineTransform, size: CGSize)] = []
 
         for clip in clips {
             let start = max(0, clip.trimStart)
@@ -46,10 +48,13 @@ enum TrimMergeEngine {
                 throw MediaBoxError.noVideoTrack
             }
 
+            let clipTransform = try await srcVideo.load(.preferredTransform)
+            let clipSize = try await srcVideo.load(.naturalSize)
             if firstTransform == nil {
-                firstTransform = try await srcVideo.load(.preferredTransform)
-                vTrack.preferredTransform = firstTransform!
+                firstTransform = clipTransform
+                vTrack.preferredTransform = clipTransform
             }
+            segments.append((cursor, clipTransform, clipSize))
 
             let range = CMTimeRange(
                 start: CMTime(seconds: start, preferredTimescale: 600),
@@ -74,9 +79,57 @@ enum TrimMergeEngine {
         let outURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("PixelCutMerge-\(UUID().uuidString).mov")
         session.shouldOptimizeForNetworkUse = true
+        if clips.count > 1 {
+            session.videoComposition = Self.normalizedComposition(
+                track: vTrack, segments: segments, duration: comp.duration
+            )
+        }
 
         try await ExportRunner.run(session, to: outURL, as: .mov, onProgress: onProgress)
         return outURL
+    }
+}
+
+extension TrimMergeEngine {
+    /// Fits every segment (aspect-fit, centered, black bars) into the first clip's oriented frame.
+    fileprivate static func normalizedComposition(
+        track: AVMutableCompositionTrack,
+        segments: [(start: CMTime, transform: CGAffineTransform, size: CGSize)],
+        duration: CMTime
+    ) -> AVMutableVideoComposition {
+        func oriented(_ t: CGAffineTransform, _ size: CGSize) -> CGRect {
+            CGRect(origin: .zero, size: size).applying(t)
+        }
+        let first = oriented(segments[0].transform, segments[0].size)
+        let renderSize = CGSize(
+            width: max(2, floor(abs(first.width) / 2) * 2),
+            height: max(2, floor(abs(first.height) / 2) * 2)
+        )
+
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+        for seg in segments {
+            let box = oriented(seg.transform, seg.size)
+            let w = max(1, abs(box.width)), h = max(1, abs(box.height))
+            let scale = min(renderSize.width / w, renderSize.height / h)
+            let t = seg.transform
+                .concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY))
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(
+                    translationX: (renderSize.width - w * scale) / 2,
+                    y: (renderSize.height - h * scale) / 2
+                ))
+            layer.setTransform(t, at: seg.start)
+        }
+
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
+        instruction.layerInstructions = [layer]
+
+        let videoComp = AVMutableVideoComposition()
+        videoComp.renderSize = renderSize
+        videoComp.frameDuration = CMTime(value: 1, timescale: 30)
+        videoComp.instructions = [instruction]
+        return videoComp
     }
 }
 

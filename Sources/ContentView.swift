@@ -34,6 +34,7 @@ enum ToolCategory: String, CaseIterable {
 struct ContentView: View {
     @State private var selectedCategory: ToolCategory = .all
     @State private var activeTool: PixelToolItem?
+    @State private var showSupport = false
     @State private var mascotQuote: String = "0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！"
 
     private let funnyQuotes = [
@@ -55,9 +56,9 @@ struct ContentView: View {
         ),
         PixelToolItem(
             kind: .trimMerge,
-            title: "無損剪輯合併",
-            subtitle: "秒速裁切頭尾・多段無縫串接",
-            funnyTag: "不重編碼光速刀",
+            title: "快速剪輯合併",
+            subtitle: "秒速裁切頭尾・多段影片串接",
+            funnyTag: "光速剪刀手",
             category: .video,
             icon: .scissors,
             accentColor: .pink
@@ -271,32 +272,39 @@ struct ContentView: View {
                         }
                     }
 
-                    HStack(spacing: 12) {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right")
-                            .font(.headline)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Open Source on GitHub • MIT License")
-                                .font(.system(.caption, design: .monospaced))
-                                .bold()
-                            Text("無追蹤 SDK • 全程本機處理")
-                                .font(.caption2)
+                    Button {
+                        showSupport = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "heart.fill")
+                                .font(.headline)
+                                .foregroundStyle(.pink)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AppLinks.isOpenSource
+                                     ? "Open Source on GitHub • MIT License"
+                                     : "Made by \(AppLinks.brand) • 支持作者")
+                                    .font(.system(.caption, design: .monospaced))
+                                    .bold()
+                                Text("無追蹤 SDK • 全程本機處理")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.bold())
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Text("9/9 READY")
-                            .font(.system(.caption2, design: .monospaced))
-                            .bold()
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.green.opacity(0.25))
-                            .clipShape(Capsule())
+                        .padding(14)
+                        .iosGlass(cornerRadius: 20)
                     }
-                    .padding(14)
-                    .iosGlass(cornerRadius: 20)
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
+        }
+        .sheet(isPresented: $showSupport) {
+            SupportView()
         }
         .sheet(item: $activeTool) { tool in
             ToolWorkspaceSheet(tool: tool)

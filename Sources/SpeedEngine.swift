@@ -35,8 +35,9 @@ enum SpeedEngine {
         ) else { throw MediaBoxError.compositionFailed }
         try vTrack.insertTimeRange(fullRange, of: srcVideo, at: .zero)
 
-        let keepsOriginalAudio = audioMode == .keepFast
-            || (audioMode == .pitchCorrected && speed <= maxPitchCorrectedSpeed)
+        // Audio scaled beyond 32x is unreliable in AVFoundation, so drop it above that for both modes.
+        let keepsOriginalAudio = (audioMode == .keepFast || audioMode == .pitchCorrected)
+            && speed <= maxPitchCorrectedSpeed
         if keepsOriginalAudio,
            let srcAudio = try await asset.loadTracks(withMediaType: .audio).first,
            let aTrack = comp.addMutableTrack(
