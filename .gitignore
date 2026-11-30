@@ -1,0 +1,15 @@
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+.DS_Store
+*.ipa
+*.dSYM
+*.dSYM.zip
+.build/
+.swiftpm/
+*.p12
+*.mobileprovision
+AuthKey_*.p8

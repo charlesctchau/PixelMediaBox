@@ -1,0 +1,233 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		23EFAA081D7C49838F4468D0 /* SpeedEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0D1DA6287904EDF8A077E89 /* SpeedEngine.swift */; };
+		41CC6F4EEB8B4B1DAEAABF96 /* VideoToolsEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D923C2D142F40E3B6231F13 /* VideoToolsEngine.swift */; };
+		4FDB9191B4FC47A0BC3004B4 /* PhotoToolsEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C379FFB70B764885A5791B6B /* PhotoToolsEngine.swift */; };
+		59E69FCE2E3C4D84843D2171 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384CC1628755414A958CFA39 /* ContentView.swift */; };
+		672066F649A443409C445C28 /* PixelArtEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73B1E5131F29483CB722F846 /* PixelArtEngine.swift */; };
+		78A8D926D34148DAB881A002 /* SharedMediaHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 891DA8259DAF47E0BDE74030 /* SharedMediaHelpers.swift */; };
+		86FF9F47CC6F4BE5B5EB1577 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E0609A34AF614337B58EAAF5 /* Assets.xcassets */; };
+		ED716694C56142A2B6598FE6 /* PixelMediaBoxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92163DFCC30148F2AB5D4D8B /* PixelMediaBoxApp.swift */; };
+		FD413DCD3E264C58909D1E8E /* ToolWorkspaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B7E4E153D04FA7B29444C7 /* ToolWorkspaces.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		11C1EEF230BD5290000CF398 /* PixelMediaBox-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "PixelMediaBox-Info.plist"; sourceTree = "<group>"; };
+		384CC1628755414A958CFA39 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		73B1E5131F29483CB722F846 /* PixelArtEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelArtEngine.swift; sourceTree = "<group>"; };
+		891DA8259DAF47E0BDE74030 /* SharedMediaHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMediaHelpers.swift; sourceTree = "<group>"; };
+		8D923C2D142F40E3B6231F13 /* VideoToolsEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoToolsEngine.swift; sourceTree = "<group>"; };
+		8E75DD189295480AA0E83AA0 /* PixelMediaBox.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PixelMediaBox.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		90B7E4E153D04FA7B29444C7 /* ToolWorkspaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolWorkspaces.swift; sourceTree = "<group>"; };
+		92163DFCC30148F2AB5D4D8B /* PixelMediaBoxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelMediaBoxApp.swift; sourceTree = "<group>"; };
+		C379FFB70B764885A5791B6B /* PhotoToolsEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoToolsEngine.swift; sourceTree = "<group>"; };
+		E0609A34AF614337B58EAAF5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E0D1DA6287904EDF8A077E89 /* SpeedEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedEngine.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		24A70627D42F4DC39291B721 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8E75DD189295480AA0E83AA0 /* PixelMediaBox.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		533DDA08047545B88E6A4C48 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				384CC1628755414A958CFA39 /* ContentView.swift */,
+				C379FFB70B764885A5791B6B /* PhotoToolsEngine.swift */,
+				73B1E5131F29483CB722F846 /* PixelArtEngine.swift */,
+				92163DFCC30148F2AB5D4D8B /* PixelMediaBoxApp.swift */,
+				891DA8259DAF47E0BDE74030 /* SharedMediaHelpers.swift */,
+				E0D1DA6287904EDF8A077E89 /* SpeedEngine.swift */,
+				90B7E4E153D04FA7B29444C7 /* ToolWorkspaces.swift */,
+				8D923C2D142F40E3B6231F13 /* VideoToolsEngine.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		E586BBA80B93473490E4F433 = {
+			isa = PBXGroup;
+			children = (
+				11C1EEF230BD5290000CF398 /* PixelMediaBox-Info.plist */,
+				533DDA08047545B88E6A4C48 /* Sources */,
+				E0609A34AF614337B58EAAF5 /* Assets.xcassets */,
+				24A70627D42F4DC39291B721 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EAB4A366654C4C87A15C1C0F /* PixelMediaBox */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9AC7FC07842C4E078A69C51F /* Build configuration list for PBXNativeTarget "PixelMediaBox" */;
+			buildPhases = (
+				927A5C5B080F42419EA126D7 /* Sources */,
+				229B930B5058476091CCDEC3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PixelMediaBox;
+			productName = PixelMediaBox;
+			productReference = 8E75DD189295480AA0E83AA0 /* PixelMediaBox.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BBDE06A63D1E492AACE0DC9E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+			};
+			buildConfigurationList = 100DAD52CEE649D1A63ECA9D /* Build configuration list for PBXProject "PixelMediaBox" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = E586BBA80B93473490E4F433;
+			productRefGroup = 24A70627D42F4DC39291B721 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EAB4A366654C4C87A15C1C0F /* PixelMediaBox */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		229B930B5058476091CCDEC3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				86FF9F47CC6F4BE5B5EB1577 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		927A5C5B080F42419EA126D7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				59E69FCE2E3C4D84843D2171 /* ContentView.swift in Sources */,
+				4FDB9191B4FC47A0BC3004B4 /* PhotoToolsEngine.swift in Sources */,
+				672066F649A443409C445C28 /* PixelArtEngine.swift in Sources */,
+				ED716694C56142A2B6598FE6 /* PixelMediaBoxApp.swift in Sources */,
+				78A8D926D34148DAB881A002 /* SharedMediaHelpers.swift in Sources */,
+				23EFAA081D7C49838F4468D0 /* SpeedEngine.swift in Sources */,
+				FD413DCD3E264C58909D1E8E /* ToolWorkspaces.swift in Sources */,
+				41CC6F4EEB8B4B1DAEAABF96 /* VideoToolsEngine.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0A18BE7422F24822B6BDE799 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = JAG36BFG9V;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "PixelMediaBox-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Media Box";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pixel Media Box saves your processed videos to your photo library.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.charleschau.pixelmediabox;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		707F29462FB54C19AED2F2BE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		85EB1AE433FE4D1C9CEF6A7C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		9C706E073EA741C2A1B7A269 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = JAG36BFG9V;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "PixelMediaBox-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Media Box";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pixel Media Box saves your processed videos to your photo library.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.charleschau.pixelmediabox;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		100DAD52CEE649D1A63ECA9D /* Build configuration list for PBXProject "PixelMediaBox" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				85EB1AE433FE4D1C9CEF6A7C /* Debug */,
+				707F29462FB54C19AED2F2BE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9AC7FC07842C4E078A69C51F /* Build configuration list for PBXNativeTarget "PixelMediaBox" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A18BE7422F24822B6BDE799 /* Debug */,
+				9C706E073EA741C2A1B7A269 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = BBDE06A63D1E492AACE0DC9E /* Project object */;
+}

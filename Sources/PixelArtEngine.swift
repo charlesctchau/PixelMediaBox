@@ -1,0 +1,246 @@
+import SwiftUI
+
+// iOS Glassmorphism Card Modifier
+struct iOSGlassCard: ViewModifier {
+    var cornerRadius: CGFloat = 24
+    var tintColor: Color = .white
+
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial)
+            .background(tintColor.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.65),
+                                Color.white.opacity(0.15),
+                                Color.clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.2
+                    )
+            )
+            .shadow(color: Color.black.opacity(0.15), radius: 12, x: 0, y: 6)
+    }
+}
+
+extension View {
+    func iosGlass(cornerRadius: CGFloat = 24, tint: Color = .white) -> some View {
+        modifier(iOSGlassCard(cornerRadius: cornerRadius, tintColor: tint))
+    }
+}
+
+// Pure SwiftUI 8-Bit Pixel Art Renderer
+struct PixelSpriteView: View {
+    let grid: [String]
+    let palette: [Character: Color]
+    var pixelSize: CGFloat = 4
+
+    var body: some View {
+        Canvas { context, _ in
+            for (rowIndex, row) in grid.enumerated() {
+                for (colIndex, char) in row.enumerated() {
+                    if let color = palette[char] {
+                        let rect = CGRect(
+                            x: CGFloat(colIndex) * pixelSize,
+                            y: CGFloat(rowIndex) * pixelSize,
+                            width: pixelSize,
+                            height: pixelSize
+                        )
+                        context.fill(Path(rect), with: .color(color))
+                    }
+                }
+            }
+        }
+        .frame(
+            width: CGFloat(grid.first?.count ?? 0) * pixelSize,
+            height: CGFloat(grid.count) * pixelSize
+        )
+    }
+}
+
+// Built-in Funny Pixel Icons (12x12 Grids)
+enum PixelIconType {
+    case mascotBot
+    case timelapseRocket
+    case scissors
+    case compressor
+    case cropFrame
+    case musicNote
+    case batchPhotos
+    case ghostPrivacy
+    case stitchPuzzle
+    case pdfScroll
+
+    var grid: [String] {
+        switch self {
+        case .mascotBot:
+            return [
+                "...BBBBBB...",
+                "..BWWWWWWB..",
+                ".BWKWWWWKWB.",
+                ".BWKWWWWKWB.",
+                ".BWWWWWWWWB.",
+                ".BWWRRRRWWB.",
+                "..BWWWWWWB..",
+                "...BBBBBB...",
+                "..BBYYYYBB..",
+                ".BYYBBBBYYB.",
+                ".B..BBBB..B.",
+                "....B..B...."
+            ]
+        case .timelapseRocket:
+            return [
+                ".....RR.....",
+                "....RRRR....",
+                "...RWWWWR...",
+                "...RWBBWR...",
+                "..RWWBBWWR..",
+                "..RWWWWWWWR.",
+                ".RRWWWWWWRR.",
+                "RRRWWWWWWRRR",
+                "R..RRRRRR..R",
+                "....OYYO....",
+                "....OYYO....",
+                ".....OO....."
+            ]
+        case .scissors:
+            return [
+                ".BB......BB.",
+                "B..B....B..B",
+                "B..B....B..B",
+                ".BB..BB..BB.",
+                "....BBBB....",
+                ".....BB.....",
+                "....BBBB....",
+                "...BB..BB...",
+                "..BB....BB..",
+                ".BB......BB.",
+                "BB........BB",
+                "B..........B"
+            ]
+        case .compressor:
+            return [
+                "....YYYY....",
+                "...YYYYYY...",
+                "....YYYY....",
+                "BBBBBBBBBBBB",
+                "B.GGGGGGGG.B",
+                "B.GWWWWWWG.B",
+                "B.GWWWWWWG.B",
+                "B.GGGGGGGG.B",
+                "BBBBBBBBBBBB",
+                "....YYYY....",
+                "...YYYYYY...",
+                "....YYYY...."
+            ]
+        case .cropFrame:
+            return [
+                "..BB........",
+                "..BB........",
+                "BBBBBBBBBB..",
+                "..BB....BB..",
+                "..BB....BB..",
+                "..BB....BB..",
+                "..BB....BB..",
+                "..BBBBBBBBBB",
+                "........BB..",
+                "........BB..",
+                "............",
+                "............"
+            ]
+        case .musicNote:
+            return [
+                ".....BBBBBB.",
+                ".....BPPPPB.",
+                ".....BPPPPB.",
+                ".....B....B.",
+                ".....B....B.",
+                ".....B....B.",
+                "..BBBB..BBBB",
+                ".BPPPPBBPPPP",
+                ".BPPPPBBPPPP",
+                "..BBBB..BBBB",
+                "............",
+                "............"
+            ]
+        case .batchPhotos:
+            return [
+                "...BBBBBBBB.",
+                "...BWWWWWWB.",
+                ".BBBBBBBB.B.",
+                ".BWWWWWWB.B.",
+                ".BWYYYYWB.B.",
+                ".BWWWWWWB.B.",
+                ".BWGGGWWB.B.",
+                ".BWGGGGGBBB.",
+                ".BBBBBBBB...",
+                "............",
+                "............",
+                "............"
+            ]
+        case .ghostPrivacy:
+            return [
+                "....BBBB....",
+                "..BBWWWWBB..",
+                ".BWWWWWWWWB.",
+                ".BWKKWWKKWB.",
+                ".BWKKWWKKWB.",
+                ".BWWWWWWWWB.",
+                ".BWWWRRWWWB.",
+                ".BWWWWWWWWB.",
+                ".BWWWWWWWWB.",
+                ".BW.BWWB.WB.",
+                ".B..B..B..B.",
+                "............"
+            ]
+        case .stitchPuzzle:
+            return [
+                "..BBBB.BBBB.",
+                ".BCCCCBYYYYB",
+                ".BCCCCBYYYYB",
+                "..BBBB.BBBB.",
+                "............",
+                "..BBBB.BBBB.",
+                ".BPPPPBGGGGB",
+                ".BPPPPBGGGGB",
+                "..BBBB.BBBB.",
+                "............",
+                "............",
+                "............"
+            ]
+        case .pdfScroll:
+            return [
+                "..BBBBBBB...",
+                ".BWWWWWWWB..",
+                ".BWRRRWWWB..",
+                ".BWRRRWWWB..",
+                ".BWWWWWWWB..",
+                ".BWBBBBWWB..",
+                ".BWWWWWWWB..",
+                ".BWBBBBWWB..",
+                ".BWWWWWWWB..",
+                "..BBBBBBB...",
+                "............",
+                "............"
+            ]
+        }
+    }
+
+    static let defaultPalette: [Character: Color] = [
+        "B": Color(red: 0.12, green: 0.14, blue: 0.22),
+        "W": .white,
+        "K": .black,
+        "R": Color(red: 1.0, green: 0.32, blue: 0.38),
+        "Y": Color(red: 1.0, green: 0.82, blue: 0.20),
+        "O": Color(red: 1.0, green: 0.52, blue: 0.15),
+        "G": Color(red: 0.22, green: 0.85, blue: 0.52),
+        "C": Color(red: 0.20, green: 0.78, blue: 0.98),
+        "P": Color(red: 0.72, green: 0.42, blue: 0.98)
+    ]
+}

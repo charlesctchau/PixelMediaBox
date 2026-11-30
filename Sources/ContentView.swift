@@ -1,0 +1,384 @@
+import SwiftUI
+
+enum ToolKind: String, CaseIterable, Identifiable {
+    case speed
+    case trimMerge
+    case compress
+    case cropRotate
+    case audioGif
+    case batchPhoto
+    case privacyExif
+    case stitchWatermark
+    case imagesToPDF
+
+    var id: String { rawValue }
+}
+
+struct PixelToolItem: Identifiable {
+    var id: ToolKind { kind }
+    let kind: ToolKind
+    let title: String
+    let subtitle: String
+    let funnyTag: String
+    let category: ToolCategory
+    let icon: PixelIconType
+    let accentColor: Color
+}
+
+enum ToolCategory: String, CaseIterable {
+    case all = "全部裝備"
+    case video = "影片魔法"
+    case photo = "圖片煉金"
+}
+
+struct ContentView: View {
+    @State private var selectedCategory: ToolCategory = .all
+    @State private var activeTool: PixelToolItem?
+    @State private var mascotQuote: String = "0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！"
+
+    private let funnyQuotes = [
+        "0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！",
+        "其他 App 還要看 30 秒廣告？我連網路線都拔掉了！",
+        "提示：縮時攝影選「花栗鼠加速」會讓老闆講話變超可愛。",
+        "別擔心隱私，你的照片連 1 Byte 都不會離開這支 iPhone。"
+    ]
+
+    private let tools: [PixelToolItem] = [
+        PixelToolItem(
+            kind: .speed,
+            title: "縮時與變速",
+            subtitle: "1x~64x 加速・音軌自訂",
+            funnyTag: "老闆廢話快轉器",
+            category: .video,
+            icon: .timelapseRocket,
+            accentColor: .orange
+        ),
+        PixelToolItem(
+            kind: .trimMerge,
+            title: "無損剪輯合併",
+            subtitle: "秒速裁切頭尾・多段無縫串接",
+            funnyTag: "不重編碼光速刀",
+            category: .video,
+            icon: .scissors,
+            accentColor: .pink
+        ),
+        PixelToolItem(
+            kind: .compress,
+            title: "影片體積壓縮",
+            subtitle: "HEVC / H.264・即時預估容量",
+            funnyTag: "WhatsApp 救星",
+            category: .video,
+            icon: .compressor,
+            accentColor: .green
+        ),
+        PixelToolItem(
+            kind: .cropRotate,
+            title: "畫面裁切旋轉",
+            subtitle: "16:9 / 9:16 / 1:1・鏡像翻轉",
+            funnyTag: "治好歪脖子鏡頭",
+            category: .video,
+            icon: .cropFrame,
+            accentColor: .cyan
+        ),
+        PixelToolItem(
+            kind: .audioGif,
+            title: "提取音訊 / GIF",
+            subtitle: "轉 M4A/WAV・高畫質動態 GIF",
+            funnyTag: "迷因製造工廠",
+            category: .video,
+            icon: .musicNote,
+            accentColor: .purple
+        ),
+        PixelToolItem(
+            kind: .batchPhoto,
+            title: "批次壓縮縮放",
+            subtitle: "多圖調整解析度・HEIC/JPG 互轉",
+            funnyTag: "記憶體空間釋放術",
+            category: .photo,
+            icon: .batchPhotos,
+            accentColor: .yellow
+        ),
+        PixelToolItem(
+            kind: .privacyExif,
+            title: "隱私 EXIF 清除",
+            subtitle: "檢視相機參數・一鍵抹除 GPS",
+            funnyTag: "行蹤隱形斗篷",
+            category: .photo,
+            icon: .ghostPrivacy,
+            accentColor: .indigo
+        ),
+        PixelToolItem(
+            kind: .stitchWatermark,
+            title: "長圖拼接浮水印",
+            subtitle: "對話長截圖拼接・自訂像素印章",
+            funnyTag: "吃瓜群眾必備",
+            category: .photo,
+            icon: .stitchPuzzle,
+            accentColor: .mint
+        ),
+        PixelToolItem(
+            kind: .imagesToPDF,
+            title: "圖片轉 PDF",
+            subtitle: "多圖合併 A4 文件・掃描增強",
+            funnyTag: "免訂閱掃描儀",
+            category: .photo,
+            icon: .pdfScroll,
+            accentColor: .red
+        )
+    ]
+
+    var filteredTools: [PixelToolItem] {
+        if selectedCategory == .all { return tools }
+        return tools.filter { $0.category == selectedCategory }
+    }
+
+    var body: some View {
+        ZStack {
+            MeshBackdropView()
+                .ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("PIXEL MEDIA BOX")
+                                .font(.system(.title2, design: .monospaced))
+                                .fontWeight(.black)
+                            Text("100% 離線原生引擎 • 9 大工具全開")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                mascotQuote = funnyQuotes.randomElement() ?? mascotQuote
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bolt.shield.fill")
+                                    .foregroundStyle(.green)
+                                Text("OFFLINE")
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .bold()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .iosGlass(cornerRadius: 14, tint: .green)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 8)
+
+                    HStack(spacing: 14) {
+                        PixelSpriteView(
+                            grid: PixelIconType.mascotBot.grid,
+                            palette: PixelIconType.defaultPalette,
+                            pixelSize: 4.5
+                        )
+                        .padding(8)
+                        .background(Color.white.opacity(0.25))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("PIXEL BOT v2.0")
+                                .font(.system(.caption2, design: .monospaced))
+                                .fontWeight(.bold)
+                                .foregroundStyle(.orange)
+                            Text(mascotQuote)
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                    .iosGlass(cornerRadius: 22, tint: .orange)
+                    .onTapGesture {
+                        withAnimation(.spring()) {
+                            mascotQuote = funnyQuotes.randomElement() ?? mascotQuote
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        ForEach(ToolCategory.allCases, id: \.self) { category in
+                            Button {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                                    selectedCategory = category
+                                }
+                            } label: {
+                                Text(category.rawValue)
+                                    .font(.system(.subheadline, design: .rounded))
+                                    .fontWeight(selectedCategory == category ? .bold : .medium)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        selectedCategory == category
+                                        ? Color.white.opacity(0.45)
+                                        : Color.clear
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(5)
+                    .iosGlass(cornerRadius: 18)
+
+                    LazyVGrid(
+                        columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
+                        spacing: 14
+                    ) {
+                        ForEach(filteredTools) { tool in
+                            Button {
+                                activeTool = tool
+                            } label: {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack {
+                                        PixelSpriteView(
+                                            grid: tool.icon.grid,
+                                            palette: PixelIconType.defaultPalette,
+                                            pixelSize: 3.5
+                                        )
+                                        .padding(8)
+                                        .background(tool.accentColor.opacity(0.18))
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                        Spacer()
+
+                                        Text(tool.funnyTag)
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(tool.accentColor.opacity(0.2))
+                                            .clipShape(Capsule())
+                                    }
+
+                                    Text(tool.title)
+                                        .font(.system(.headline, design: .rounded))
+                                        .foregroundStyle(.primary)
+
+                                    Text(tool.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .iosGlass(cornerRadius: 22, tint: tool.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack(spacing: 12) {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.headline)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Open Source on GitHub • MIT License")
+                                .font(.system(.caption, design: .monospaced))
+                                .bold()
+                            Text("無追蹤 SDK • 全程本機處理")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("9/9 READY")
+                            .font(.system(.caption2, design: .monospaced))
+                            .bold()
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.green.opacity(0.25))
+                            .clipShape(Capsule())
+                    }
+                    .padding(14)
+                    .iosGlass(cornerRadius: 20)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+        }
+        .sheet(item: $activeTool) { tool in
+            ToolWorkspaceSheet(tool: tool)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+}
+
+struct ToolWorkspaceSheet: View {
+    let tool: PixelToolItem
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            MeshBackdropView().ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    HStack {
+                        PixelSpriteView(grid: tool.icon.grid, palette: PixelIconType.defaultPalette, pixelSize: 4)
+                        VStack(alignment: .leading) {
+                            Text(tool.title).font(.title2.bold())
+                            Text(tool.funnyTag).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("關閉") { dismiss() }
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .iosGlass(cornerRadius: 12)
+                    }
+
+                    switch tool.kind {
+                    case .speed:
+                        SpeedWorkspaceView(tool: tool)
+                    case .trimMerge:
+                        TrimMergeWorkspaceView(tool: tool)
+                    case .compress:
+                        VideoCompressWorkspaceView(tool: tool)
+                    case .cropRotate:
+                        VideoTransformWorkspaceView(tool: tool)
+                    case .audioGif:
+                        AudioGifExtractWorkspaceView(tool: tool)
+                    case .batchPhoto:
+                        PhotoBatchWorkspaceView(tool: tool)
+                    case .privacyExif:
+                        PrivacyExifWorkspaceView(tool: tool)
+                    case .stitchWatermark:
+                        PhotoStitchWorkspaceView(tool: tool)
+                    case .imagesToPDF:
+                        ImagesToPDFWorkspaceView(tool: tool)
+                    }
+                }
+                .padding(18)
+            }
+        }
+    }
+}
+
+struct MeshBackdropView: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.86, green: 0.93, blue: 1.0),
+                    Color(red: 0.95, green: 0.88, blue: 0.98),
+                    Color(red: 0.99, green: 0.93, blue: 0.86)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            Circle()
+                .fill(Color.cyan.opacity(0.35))
+                .frame(width: 260, height: 260)
+                .blur(radius: 60)
+                .offset(x: -110, y: -220)
+            Circle()
+                .fill(Color.orange.opacity(0.30))
+                .frame(width: 280, height: 280)
+                .blur(radius: 70)
+                .offset(x: 120, y: 180)
+        }
+    }
+}
