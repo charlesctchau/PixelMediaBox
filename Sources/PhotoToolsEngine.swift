@@ -307,7 +307,7 @@ enum ImagesToPDFEngine {
 
         let pdfData = NSMutableData()
         UIGraphicsBeginPDFContextToData(pdfData, .zero, [
-            kCGPDFContextCreator as String: "Pixel Media Box"
+            kCGPDFContextCreator as String: "B2nd PixelBox"
         ])
 
         let a4Bounds = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // 72 DPI A4

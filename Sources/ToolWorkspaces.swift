@@ -53,6 +53,10 @@ struct SpeedWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
+            if let sourceURL {
+                LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: "加速效果預覽")
+            }
+
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text("縮時速度倍率").font(.headline)
@@ -231,6 +235,7 @@ struct TrimMergeWorkspaceView: View {
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var clips: [VideoClipSegment] = []
+    @State private var fillFrame = false
     @State private var isExporting = false
     @State private var progress: Double = 0
     @State private var outputURL: URL?
@@ -302,6 +307,19 @@ struct TrimMergeWorkspaceView: View {
                 .iosGlass(cornerRadius: 22)
             }
 
+            if clips.count > 1 {
+                Toggle(isOn: $fillFrame) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("方向不同時填滿畫面").font(.subheadline.bold())
+                        Text(fillFrame ? "放大並裁掉多出部分（無黑邊）" : "完整保留畫面（直/橫混合會有黑邊）")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .tint(.pink)
+                .padding(14)
+                .iosGlass(cornerRadius: 18)
+            }
+
             ActionGradientButton(
                 title: isExporting ? "剪輯合成中 \(Int(progress * 100))%" : (clips.count > 1 ? "合併並存入相簿（會重新編碼）" : "光速裁切並存入相簿"),
                 icon: "scissors",
@@ -347,10 +365,11 @@ struct TrimMergeWorkspaceView: View {
         errorMessage = nil
         outputURL = nil
         let snapshot = clips
+        let fill = fillFrame
 
         Task {
             do {
-                let out = try await TrimMergeEngine.export(clips: snapshot) { p in
+                let out = try await TrimMergeEngine.export(clips: snapshot, fill: fill) { p in
                     Task { @MainActor in progress = p }
                 }
                 try await PhotoLibrarySaver.saveVideo(out)
@@ -402,6 +421,10 @@ struct VideoCompressWorkspaceView: View {
             }
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
+
+            if let sourceURL {
+                LivePreviewCard(url: sourceURL, label: "原片預覽")
+            }
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("視訊編碼格式").font(.headline)
@@ -529,6 +552,16 @@ struct VideoTransformWorkspaceView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
+            if let sourceURL {
+                LivePreviewCard(
+                    url: sourceURL,
+                    label: "裁切 / 旋轉效果預覽（黃框內為輸出範圍）",
+                    aspectCrop: aspect.ratio,
+                    rotationDegrees: rotationDegrees,
+                    mirror: mirrorHorizontal
+                )
+            }
+
             VStack(alignment: .leading, spacing: 14) {
                 Text("畫面裁切比例").font(.headline)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
@@ -653,6 +686,10 @@ struct AudioGifExtractWorkspaceView: View {
             }
             .buttonStyle(.plain)
             .allowsHitTesting(!isExporting)   // keep colours while busy
+
+            if let sourceURL {
+                LivePreviewCard(url: sourceURL, label: "原片預覽")
+            }
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("輸出格式").font(.headline)
@@ -1248,6 +1285,17 @@ struct ActionGradientButton: View {
     let action: () -> Void
 
     var body: some View {
+        VStack(spacing: 12) {
+            if isBusy {
+                BusyProgressPanel(progress: progress, colors: colors)
+                    .transition(.scale.combined(with: .opacity))
+            }
+            mainButton
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isBusy)
+    }
+
+    private var mainButton: some View {
         Button(action: action) {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
@@ -1258,12 +1306,6 @@ struct ActionGradientButton: View {
                     }
                     Text(title)
                         .font(.headline)
-                }
-                if isBusy, let progress {
-                    ProgressView(value: min(1, max(0, progress)))
-                        .progressViewStyle(.linear)
-                        .tint(.white)
-                        .padding(.horizontal, 24)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -1304,6 +1346,9 @@ struct StatusBannerView: View {
                     .foregroundStyle(.red)
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
+            }
+            if let shareURL, ["mov", "mp4", "m4v"].contains(shareURL.pathExtension.lowercased()) {
+                LivePreviewCard(url: shareURL, label: "輸出結果")
             }
             if let shareURL {
                 Button {

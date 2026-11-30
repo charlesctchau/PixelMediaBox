@@ -142,7 +142,7 @@ struct ContentView: View {
                 VStack(spacing: 18) {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("PIXEL MEDIA BOX")
+                            Text("B2ND PIXELBOX")
                                 .font(.system(.title2, design: .monospaced))
                                 .fontWeight(.black)
                             Text("100% 離線原生引擎 • 9 大工具全開")
@@ -171,17 +171,16 @@ struct ContentView: View {
                     .padding(.top, 8)
 
                     HStack(spacing: 14) {
-                        PixelSpriteView(
-                            grid: PixelIconType.mascotBot.grid,
-                            palette: PixelIconType.defaultPalette,
-                            pixelSize: 4.5
-                        )
-                        .padding(8)
+                        Image("BananaMascot")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 64, height: 72)
+                            .padding(4)
                         .background(Color.white.opacity(0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("PIXEL BOT v2.0")
+                            Text("BANANA KING")
                                 .font(.system(.caption2, design: .monospaced))
                                 .fontWeight(.bold)
                                 .foregroundStyle(.orange)

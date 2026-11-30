@@ -5,8 +5,11 @@ import SwiftUI
 
 enum AppLinks {
     static let brand = "Banana2nd"
-    // TODO: fill in the real channel URL; the button stays hidden while empty.
-    static let youtube = ""
+    static let youtube = "https://www.youtube.com/@charlesctchau"
+    static let website = "https://www.ctchau.com/"
+    static let instagram = "https://ig.me/m/charlesctchau"
+    static let facebook = "https://www.facebook.com/charlesctchau"
+    static let x = "https://x.com/charlesctchau"
     // Points to the GitHub profile while the repo is private; switch to the repo URL once public.
     static let github = "https://github.com/charlesctchau"
     static let isOpenSource = false
@@ -83,11 +86,10 @@ struct SupportView: View {
                             .iosGlass(cornerRadius: 12)
                     }
 
-                    PixelSpriteView(
-                        grid: PixelIconType.mascotBot.grid,
-                        palette: PixelIconType.defaultPalette,
-                        pixelSize: 6
-                    )
+                    Image("BananaMascot")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 160)
 
                     Text(isFirstTimeCard ? "嗶嗶！你已經用我完成 5 次任務了！" : "關於 \(AppLinks.brand)")
                         .font(.system(.title3, design: .rounded).bold())
@@ -99,20 +101,19 @@ struct SupportView: View {
                         .foregroundStyle(.secondary)
 
                     VStack(spacing: 10) {
-                        if let yt = URL(string: AppLinks.youtube), !AppLinks.youtube.isEmpty {
-                            linkButton("訂閱 YouTube 頻道", icon: "play.rectangle.fill", tint: .red) {
-                                openURL(yt)
-                            }
+                        linkButton("訂閱 YouTube 頻道", icon: "play.rectangle.fill", tint: .red, url: AppLinks.youtube)
+                        linkButton("GitHub" + (AppLinks.isOpenSource ? " 原始碼・給顆星" : " 作者主頁"),
+                                   icon: "chevron.left.forwardslash.chevron.right", tint: .black, url: AppLinks.github)
+                        linkButton("作者網站 ctchau.com", icon: "globe", tint: .blue, url: AppLinks.website)
+                        HStack(spacing: 10) {
+                            socialButton("IG", url: AppLinks.instagram, tint: .purple)
+                            socialButton("Facebook", url: AppLinks.facebook, tint: .blue)
+                            socialButton("X", url: AppLinks.x, tint: .black)
                         }
-                        if let gh = URL(string: AppLinks.github) {
-                            linkButton(AppLinks.isOpenSource ? "GitHub 原始碼・給顆星" : "GitHub 作者主頁",
-                                       icon: "chevron.left.forwardslash.chevron.right", tint: .black) {
-                                openURL(gh)
-                            }
+                        Button { requestReview() } label: {
+                            rowLabel("在 App Store 評分", icon: "star.fill", tint: .orange)
                         }
-                        linkButton("在 App Store 評分", icon: "star.fill", tint: .orange) {
-                            requestReview()
-                        }
+                        .buttonStyle(.plain)
                     }
 
                     Text("\(AppLinks.brand) • \(versionText)\n所有處理皆在本機完成，不上傳任何檔案")
@@ -126,18 +127,37 @@ struct SupportView: View {
         }
     }
 
-    private func linkButton(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Image(systemName: icon)
-                Text(title).font(.headline)
-                Spacer()
-                Image(systemName: "arrow.up.right").font(.caption)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .iosGlass(cornerRadius: 16, tint: tint)
+    @ViewBuilder
+    private func linkButton(_ title: String, icon: String, tint: Color, url: String) -> some View {
+        if let u = URL(string: url), !url.isEmpty {
+            Button { openURL(u) } label: { rowLabel(title, icon: icon, tint: tint) }
+                .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+    }
+
+    private func rowLabel(_ title: String, icon: String, tint: Color) -> some View {
+        HStack {
+            Image(systemName: icon)
+            Text(title).font(.headline)
+            Spacer()
+            Image(systemName: "arrow.up.right").font(.caption)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .iosGlass(cornerRadius: 16, tint: tint)
+    }
+
+    @ViewBuilder
+    private func socialButton(_ title: String, url: String, tint: Color) -> some View {
+        if let u = URL(string: url) {
+            Button { openURL(u) } label: {
+                Text(title)
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .iosGlass(cornerRadius: 14, tint: tint)
+            }
+            .buttonStyle(.plain)
+        }
     }
 }

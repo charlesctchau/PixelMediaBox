@@ -19,6 +19,7 @@ struct VideoClipSegment: Identifiable {
 enum TrimMergeEngine {
     static func export(
         clips: [VideoClipSegment],
+        fill: Bool = false,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
         guard !clips.isEmpty else {
@@ -81,7 +82,7 @@ enum TrimMergeEngine {
         session.shouldOptimizeForNetworkUse = true
         if clips.count > 1 {
             session.videoComposition = Self.normalizedComposition(
-                track: vTrack, segments: segments, duration: comp.duration
+                track: vTrack, segments: segments, duration: comp.duration, fill: fill
             )
         }
 
@@ -91,11 +92,12 @@ enum TrimMergeEngine {
 }
 
 extension TrimMergeEngine {
-    /// Fits every segment (aspect-fit, centered, black bars) into the first clip's oriented frame.
+    /// Fits every segment into the first clip's oriented frame (aspect-fit or aspect-fill, centered).
     fileprivate static func normalizedComposition(
         track: AVMutableCompositionTrack,
         segments: [(start: CMTime, transform: CGAffineTransform, size: CGSize)],
-        duration: CMTime
+        duration: CMTime,
+        fill: Bool
     ) -> AVMutableVideoComposition {
         func oriented(_ t: CGAffineTransform, _ size: CGSize) -> CGRect {
             CGRect(origin: .zero, size: size).applying(t)
@@ -110,7 +112,10 @@ extension TrimMergeEngine {
         for seg in segments {
             let box = oriented(seg.transform, seg.size)
             let w = max(1, abs(box.width)), h = max(1, abs(box.height))
-            let scale = min(renderSize.width / w, renderSize.height / h)
+            // Aspect-fit keeps the whole frame (black bars); aspect-fill crops the overflow.
+            let scale = fill
+                ? max(renderSize.width / w, renderSize.height / h)
+                : min(renderSize.width / w, renderSize.height / h)
             let t = seg.transform
                 .concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY))
                 .concatenating(CGAffineTransform(scaleX: scale, y: scale))

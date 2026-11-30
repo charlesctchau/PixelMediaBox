@@ -64,7 +64,7 @@ enum MediaBoxError: LocalizedError {
         case .imageLoadFailed:
             return "無法讀取圖片檔案"
         case .photosDenied:
-            return "沒有相簿寫入權限，請到「設定 > Pixel Media Box」開啟"
+            return "沒有相簿寫入權限，請到「設定 > PixelBox」開啟"
         }
     }
 }
