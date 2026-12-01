@@ -28,11 +28,9 @@ ARGS=(-project "$XCODEPROJ" -scheme "$SCHEME" -configuration Debug -derivedDataP
 
 if [ -n "$TEAM_ID" ]; then
     ARGS+=("DEVELOPMENT_TEAM=$TEAM_ID" "-allowProvisioningUpdates")
-    if [ -n "$DEVICE_UDID" ]; then
-        ARGS+=(-destination "platform=iOS,id=$DEVICE_UDID")
-    else
-        ARGS+=(-destination "generic/platform=iOS")
-    fi
+    # Build for a generic device: xcodebuild often can't see wirelessly paired phones,
+    # while devicectl (used below for install) works over USB and Wi-Fi.
+    ARGS+=(-destination "generic/platform=iOS")
     APP_PATH="$DERIVED/Build/Products/Debug-iphoneos/$APP_NAME.app"
 else
     # Prefer an already-booted iPhone simulator, else the first available one.
