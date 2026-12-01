@@ -97,14 +97,10 @@ struct SupportView: View {
                         .foregroundStyle(.secondary)
 
                     VStack(spacing: 10) {
-                        linkButton("訂閱 YouTube 頻道", icon: "play.rectangle.fill", tint: .red, url: AppLinks.youtube)
-                        linkButton("GitHub" + (AppLinks.isOpenSource ? " 原始碼・給顆星" : " 作者主頁"),
-                                   icon: "chevron.left.forwardslash.chevron.right", tint: .black, url: AppLinks.github)
-                        linkButton("作者網站 ctchau.com", icon: "globe", tint: .blue, url: AppLinks.website)
-                        HStack(spacing: 10) {
-                            socialButton("IG", url: AppLinks.instagram, tint: .purple)
-                            socialButton("Facebook", url: AppLinks.facebook, tint: .blue)
-                            socialButton("X", url: AppLinks.x, tint: .black)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                            ForEach(SNSLink.all) { link in
+                                snsTile(link)
+                            }
                         }
                         Button { requestReview() } label: {
                             rowLabel("在 App Store 評分", icon: "star.fill", tint: .orange)
@@ -123,14 +119,6 @@ struct SupportView: View {
         }
     }
 
-    @ViewBuilder
-    private func linkButton(_ title: String, icon: String, tint: Color, url: String) -> some View {
-        if let u = URL(string: url), !url.isEmpty {
-            Button { openURL(u) } label: { rowLabel(title, icon: icon, tint: tint) }
-                .buttonStyle(.plain)
-        }
-    }
-
     private func rowLabel(_ title: String, icon: String, tint: Color) -> some View {
         HStack {
             Image(systemName: icon)
@@ -144,16 +132,148 @@ struct SupportView: View {
     }
 
     @ViewBuilder
-    private func socialButton(_ title: String, url: String, tint: Color) -> some View {
-        if let u = URL(string: url) {
+    private func snsTile(_ link: SNSLink) -> some View {
+        if let u = URL(string: link.url) {
             Button { openURL(u) } label: {
-                Text(title)
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .iosGlass(cornerRadius: 14, tint: tint)
+                VStack(spacing: 6) {
+                    PixelSpriteView(grid: link.grid, palette: link.palette, pixelSize: 3.5)
+                    Text(link.title)
+                        .font(.system(.caption2, design: .monospaced)).bold()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .iosGlass(cornerRadius: 16, tint: link.tint)
             }
             .buttonStyle(.plain)
         }
     }
+}
+
+// MARK: - SNS links with generic pixel icons (no official brand logos)
+
+struct SNSLink: Identifiable {
+    let id: String
+    let title: String
+    let url: String
+    let tint: Color
+    let grid: [String]
+    let palette: [Character: Color]
+
+    private static let ink = Color(red: 0.12, green: 0.12, blue: 0.16)
+
+    static let all: [SNSLink] = [
+        SNSLink(
+            id: "youtube", title: "YouTube", url: AppLinks.youtube, tint: .red,
+            grid: [
+                "..K......K..",
+                "...K....K...",
+                "....K..K....",
+                "KKKKKKKKKKKK",
+                "KRRRRRRRRRRK",
+                "KRRRWRRRRRRK",
+                "KRRRWWWRRRRK",
+                "KRRRWWWWWRRK",
+                "KRRRWWWRRRRK",
+                "KRRRWRRRRRRK",
+                "KKKKKKKKKKKK",
+                "...KK..KK...",
+            ],
+            palette: ["K": ink, "R": Color(red: 0.93, green: 0.2, blue: 0.2), "W": .white]
+        ),
+        SNSLink(
+            id: "instagram", title: "Instagram", url: AppLinks.instagram, tint: .purple,
+            grid: [
+                "............",
+                "...KKKK.....",
+                "KKKKKKKKKKKK",
+                "KPPPPPPPPWPK",
+                "KPPPKKKKPPPK",
+                "KPPKOOOOKPPK",
+                "KPPKOWOOKPPK",
+                "KPPKOOOOKPPK",
+                "KPPPKKKKPPPK",
+                "KPPPPPPPPPPK",
+                "KKKKKKKKKKKK",
+                "............",
+            ],
+            palette: ["K": ink, "P": Color(red: 0.85, green: 0.3, blue: 0.6),
+                      "O": Color(red: 1.0, green: 0.65, blue: 0.3), "W": .white]
+        ),
+        SNSLink(
+            id: "facebook", title: "Facebook", url: AppLinks.facebook, tint: .blue,
+            grid: [
+                "......KK....",
+                ".....KBBK...",
+                ".....KBBK...",
+                "....KBBK....",
+                "KKKKKBBKKKK.",
+                "KBBKBBBBBBBK",
+                "KBBKBBBBBBK.",
+                "KBBKBBBBBBBK",
+                "KBBKBBBBBBK.",
+                "KBBKBBBBBBBK",
+                "KKKKKKKKKKK.",
+                "............",
+            ],
+            palette: ["K": ink, "B": Color(red: 0.25, green: 0.47, blue: 0.95)]
+        ),
+        SNSLink(
+            id: "x", title: "X", url: AppLinks.x, tint: .gray,
+            grid: [
+                "............",
+                ".KKKKKKKKKK.",
+                ".KWWKKKKWWK.",
+                ".KKWWKKWWKK.",
+                ".KKKWWWWKKK.",
+                ".KKKKWWKKKK.",
+                ".KKKKWWKKKK.",
+                ".KKKWWWWKKK.",
+                ".KKWWKKWWKK.",
+                ".KWWKKKKWWK.",
+                ".KKKKKKKKKK.",
+                "............",
+            ],
+            palette: ["K": ink, "W": .white]
+        ),
+        SNSLink(
+            id: "github", title: "GitHub", url: AppLinks.github, tint: .black,
+            grid: [
+                "KKKKKKKKKKKK",
+                "KGGGGGGGGGGK",
+                "KKKKKKKKKKKK",
+                "KDDDDDDDDDDK",
+                "KDWDDDDDDDDK",
+                "KDDWDDDDDDDK",
+                "KDDDWDDDDDDK",
+                "KDDWDDDDDDDK",
+                "KDWDDDWWWDDK",
+                "KDDDDDDDDDDK",
+                "KDDDDDDDDDDK",
+                "KKKKKKKKKKKK",
+            ],
+            palette: ["K": ink, "G": Color(white: 0.7), "D": Color(red: 0.2, green: 0.22, blue: 0.28),
+                      "W": Color(red: 0.4, green: 1.0, blue: 0.5)]
+        ),
+        SNSLink(
+            id: "web", title: "ctchau.com", url: AppLinks.website, tint: .yellow,
+            grid: [
+                ".....KK.....",
+                "...KKWWKK...",
+                "..KWGWWGWK..",
+                ".KGWGWWGWGK.",
+                ".KGWGWWGWGK.",
+                "KWWWWWWWWWWK",
+                "KWWWWWWWWWWK",
+                ".KGWGWWGWGK.",
+                ".KGWGWWGWGK.",
+                "..KWGWWGWK..",
+                "...KKWWKK...",
+                ".....KK.....",
+            ],
+            palette: ["K": ink, "G": Color(red: 0.35, green: 0.75, blue: 0.95),
+                      "W": Color(red: 1.0, green: 0.85, blue: 0.3)]
+        ),
+    ]
 }

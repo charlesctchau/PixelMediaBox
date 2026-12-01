@@ -40,8 +40,26 @@ struct PixelSpriteView: View {
     let grid: [String]
     let palette: [Character: Color]
     var pixelSize: CGFloat = 4
+    var animated: Bool = true
 
     var body: some View {
+        if animated {
+            // Sprite-style idle: hop one pixel and squash, stepped at a low frame rate.
+            TimelineView(.periodic(from: .now, by: 0.18)) { context in
+                let phase = abs(grid.joined().hashValue) % 8
+                let tick = (Int(context.date.timeIntervalSinceReferenceDate / 0.18) + phase) % 8
+                let hop: [CGFloat] = [0, 0, -1, -2, -2, -1, 0, 0]
+                let squash: CGFloat = tick == 0 ? 0.92 : 1
+                sprite
+                    .scaleEffect(x: 2 - squash, y: squash, anchor: .bottom)
+                    .offset(y: hop[tick] * pixelSize)
+            }
+        } else {
+            sprite
+        }
+    }
+
+    private var sprite: some View {
         Canvas { context, _ in
             for (rowIndex, row) in grid.enumerated() {
                 for (colIndex, char) in row.enumerated() {
