@@ -10,9 +10,8 @@ enum AppLinks {
     static let instagram = "https://ig.me/m/charlesctchau"
     static let facebook = "https://www.facebook.com/charlesctchau"
     static let x = "https://x.com/charlesctchau"
-    // Points to the GitHub profile while the repo is private; switch to the repo URL once public.
-    static let github = "https://github.com/charlesctchau"
-    static let isOpenSource = false
+    static let github = "https://github.com/charlesctchau/PixelMediaBox"
+    static let isOpenSource = true
 }
 
 // MARK: - Success counter, review prompt and one-time support card
