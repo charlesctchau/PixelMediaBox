@@ -19,3 +19,6 @@ PixelMediaBox.xcodeproj/
 
 # Local signing team (see README)
 .team_id
+
+# Local iPhone UDID for phone.sh
+.device_udid

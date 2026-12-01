@@ -24,3 +24,4 @@ SwiftUI, iOS 17+, iPhone only, no third-party dependencies. All processing is on
 
 ## Git
 - Work on a feature branch, commit with clear messages, push to origin. Do not commit .team_id or build output.
+- Install on the iPhone: `./phone.sh` (UDID from .device_udid, git-ignored)
