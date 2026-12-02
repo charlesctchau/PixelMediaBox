@@ -39,30 +39,33 @@ struct SpeedWorkspaceView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: sourceURL != nil,
-                    emptyText: "點擊從相簿選擇影片（免上傳直讀）",
-                    loadedText: "已載入影片！可重新點擊更換",
-                    detailText: errorMessage != nil && sourceURL == nil ? errorMessage : outputDurationText,
-                    accent: tool.accentColor,
-                    isLoading: isLoadingPick
-                )
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(!isExporting)   // keep colours while busy
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: sourceURL != nil,
+                        emptyText: "點擊從相簿選擇影片（免上傳直讀）",
+                        loadedText: "已載入影片！可重新點擊更換",
+                        detailText: errorMessage != nil && sourceURL == nil ? errorMessage : outputDurationText,
+                        accent: tool.accentColor,
+                        isLoading: isLoadingPick
+                    )
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let out = outputURL, isVideoFile(out) {
-                LivePreviewCard(url: out, isResult: true)
-            } else if outputURL == nil, let sourceURL {
-                LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: "加速效果預覽")
-            }
+                if let out = outputURL, isVideoFile(out) {
+                    LivePreviewCard(url: out, isResult: true)
+                } else if outputURL == nil, let sourceURL {
+                    LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: "加速效果預覽")
+                }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -85,6 +88,8 @@ struct SpeedWorkspaceView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                 }
+
+                PredictedDurationPanel(sourceDuration: sourceDuration, speed: $speedMultiplier)
 
                 Divider()
                 Text("音軌處理模式").font(.headline)
@@ -252,27 +257,30 @@ struct TrimMergeWorkspaceView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItems, maxSelectionCount: 10, matching: .videos, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: !clips.isEmpty,
-                    emptyText: "選擇 1~10 支影片進行裁切或合併",
-                    loadedText: "已加入 \(clips.count) 段影片（點擊可新增更多）",
-                    detailText: clips.isEmpty ? nil : String(format: "預估合併總長：%.1f 秒", totalOutputSeconds),
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(!isExporting)   // keep colours while busy
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItems, maxSelectionCount: 10, matching: .videos, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: !clips.isEmpty,
+                        emptyText: "選擇 1~10 支影片進行裁切或合併",
+                        loadedText: "已加入 \(clips.count) 段影片（點擊可新增更多）",
+                        detailText: clips.isEmpty ? nil : String(format: "預估合併總長：%.1f 秒", totalOutputSeconds),
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let out = outputURL, isVideoFile(out) {
-                LivePreviewCard(url: out, isResult: true)
-            }
+                if let out = outputURL, isVideoFile(out) {
+                    LivePreviewCard(url: out, isResult: true)
+                }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             if !clips.isEmpty {
                 VStack(spacing: 12) {
@@ -421,29 +429,32 @@ struct VideoCompressWorkspaceView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: sourceURL != nil,
-                    emptyText: "從相簿選擇需要瘦身的影片",
-                    loadedText: "已載入影片！點擊可更換",
-                    detailText: estimateText,
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(!isExporting)   // keep colours while busy
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: sourceURL != nil,
+                        emptyText: "從相簿選擇需要瘦身的影片",
+                        loadedText: "已載入影片！點擊可更換",
+                        detailText: estimateText,
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let out = outputURL, isVideoFile(out) {
-                LivePreviewCard(url: out, isResult: true)
-            } else if outputURL == nil, let sourceURL {
-                LivePreviewCard(url: sourceURL, label: "原片預覽")
-            }
+                if let out = outputURL, isVideoFile(out) {
+                    LivePreviewCard(url: out, isResult: true)
+                } else if outputURL == nil, let sourceURL {
+                    LivePreviewCard(url: sourceURL, label: "原片預覽")
+                }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("視訊編碼格式").font(.headline)
@@ -556,35 +567,38 @@ struct VideoTransformWorkspaceView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: sourceURL != nil,
-                    emptyText: "選擇要裁切或旋轉的影片",
-                    loadedText: "已載入影片！點擊可更換",
-                    detailText: "目前設定：\(aspect.rawValue) ・ 旋轉 \(rotationDegrees)°\(mirrorHorizontal ? " ・ 鏡像" : "")",
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(!isExporting)   // keep colours while busy
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: sourceURL != nil,
+                        emptyText: "選擇要裁切或旋轉的影片",
+                        loadedText: "已載入影片！點擊可更換",
+                        detailText: "目前設定：\(aspect.rawValue) ・ 旋轉 \(rotationDegrees)°\(mirrorHorizontal ? " ・ 鏡像" : "")",
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let out = outputURL, isVideoFile(out) {
-                LivePreviewCard(url: out, isResult: true)
-            } else if outputURL == nil, let sourceURL {
-                LivePreviewCard(
-                    url: sourceURL,
-                    label: "裁切 / 旋轉效果預覽（黃框內為輸出範圍）",
-                    aspectCrop: aspect.ratio,
-                    rotationDegrees: rotationDegrees,
-                    mirror: mirrorHorizontal
-                )
-            }
+                if let out = outputURL, isVideoFile(out) {
+                    LivePreviewCard(url: out, isResult: true)
+                } else if outputURL == nil, let sourceURL {
+                    LivePreviewCard(
+                        url: sourceURL,
+                        label: "裁切 / 旋轉效果預覽（黃框內為輸出範圍）",
+                        aspectCrop: aspect.ratio,
+                        rotationDegrees: rotationDegrees,
+                        mirror: mirrorHorizontal
+                    )
+                }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("畫面裁切比例").font(.headline)
@@ -696,29 +710,32 @@ struct AudioGifExtractWorkspaceView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: sourceURL != nil,
-                    emptyText: "選擇要提取音訊或轉 GIF 的影片",
-                    loadedText: "已載入影片！點擊可更換",
-                    detailText: nil,
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(!isExporting)   // keep colours while busy
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: sourceURL != nil,
+                        emptyText: "選擇要提取音訊或轉 GIF 的影片",
+                        loadedText: "已載入影片！點擊可更換",
+                        detailText: nil,
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!isExporting)   // keep colours while busy
 
-            if let out = outputURL, isVideoFile(out) {
-                LivePreviewCard(url: out, isResult: true)
-            } else if outputURL == nil, let sourceURL {
-                LivePreviewCard(url: sourceURL, label: "原片預覽")
-            }
+                if let out = outputURL, isVideoFile(out) {
+                    LivePreviewCard(url: out, isResult: true)
+                } else if outputURL == nil, let sourceURL {
+                    LivePreviewCard(url: sourceURL, label: "原片預覽")
+                }
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("輸出格式").font(.headline)
@@ -844,23 +861,26 @@ struct PhotoBatchWorkspaceView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItems, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: !imageURLs.isEmpty,
-                    emptyText: "批次選擇最多 30 張照片",
-                    loadedText: "已選取 \(imageURLs.count) 張照片",
-                    detailText: nil,
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(!isProcessing)
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItems, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: !imageURLs.isEmpty,
+                        emptyText: "批次選擇最多 30 張照片",
+                        loadedText: "已選取 \(imageURLs.count) 張照片",
+                        detailText: nil,
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!isProcessing)
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURLs) {
-                outputURLs = []
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURLs) {
+                    outputURLs = []
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -967,22 +987,25 @@ struct PrivacyExifWorkspaceView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItem, matching: .images, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: sourceURL != nil,
-                    emptyText: "選擇照片檢視隱藏 EXIF / GPS 定位",
-                    loadedText: "已讀取照片中繼資料！點擊可更換",
-                    detailText: nil,
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItem, matching: .images, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: sourceURL != nil,
+                        emptyText: "選擇照片檢視隱藏 EXIF / GPS 定位",
+                        loadedText: "已讀取照片中繼資料！點擊可更換",
+                        detailText: nil,
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             if let report {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1080,22 +1103,25 @@ struct PhotoStitchWorkspaceView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItems, maxSelectionCount: 15, matching: .images, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: !imageURLs.isEmpty,
-                    emptyText: "選擇 1~15 張截圖進行拼接或加浮水印",
-                    loadedText: "已選取 \(imageURLs.count) 張圖片",
-                    detailText: nil,
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItems, maxSelectionCount: 15, matching: .images, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: !imageURLs.isEmpty,
+                        emptyText: "選擇 1~15 張截圖進行拼接或加浮水印",
+                        loadedText: "已選取 \(imageURLs.count) 張圖片",
+                        detailText: nil,
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("拼接方向").font(.headline)
@@ -1197,22 +1223,25 @@ struct ImagesToPDFWorkspaceView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selectedItems, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
-                PickerCardLabel(
-                    isLoaded: !imageURLs.isEmpty,
-                    emptyText: "選擇要合併成 PDF 的文件或照片",
-                    loadedText: "已選取 \(imageURLs.count) 頁圖片",
-                    detailText: nil,
-                    accent: tool.accentColor
-                )
-            }
-            .buttonStyle(.plain)
+        ToolSplitLayout(spacing: 16) {
+            VStack(spacing: 16) {
+                PhotosPicker(selection: $selectedItems, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
+                    PickerCardLabel(
+                        isLoaded: !imageURLs.isEmpty,
+                        emptyText: "選擇要合併成 PDF 的文件或照片",
+                        loadedText: "已選取 \(imageURLs.count) 頁圖片",
+                        detailText: nil,
+                        accent: tool.accentColor
+                    )
+                }
+                .buttonStyle(.plain)
 
-            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
-                outputURL = nil
-                resultMessage = nil
+                StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
+                    outputURL = nil
+                    resultMessage = nil
+                }
             }
+            .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("PDF 頁面版型").font(.headline)
@@ -1380,6 +1409,128 @@ struct StatusBannerView: View {
                     .foregroundStyle(.green)
                     .font(.subheadline.bold())
                     .multilineTextAlignment(.center)
+            }
+        }
+    }
+}
+
+// MARK: - Time-lapse predicted output duration with social-media targets
+
+struct PredictedDurationPanel: View {
+    let sourceDuration: Double?
+    @Binding var speed: Double
+
+    private let targets: [(seconds: Double, label: String)] = [
+        (15, "15s"), (30, "30s"), (60, "60s"), (90, "90s")
+    ]
+    private let maxSpeed: Double = 64
+
+    private var predicted: Double? {
+        guard let d = sourceDuration, d > 0 else { return nil }
+        return d / max(1, speed)
+    }
+
+    static func format(_ seconds: Double) -> String {
+        if seconds < 60 { return String(format: "%.1fs", seconds) }
+        let total = Int(seconds.rounded())
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    /// Smallest whole-number speed that makes the output fit the target.
+    private func speedFor(_ target: Double) -> Double? {
+        guard let d = sourceDuration, d > 0 else { return nil }
+        let s = max(1, (d / target).rounded(.up))
+        return s <= maxSpeed ? s : nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: "timer").foregroundStyle(.orange)
+                Text("預計輸出長度").font(.subheadline.bold())
+                Spacer()
+                Text(predicted.map(Self.format) ?? "--")
+                    .font(.system(size: 28, weight: .black, design: .monospaced))
+                    .foregroundStyle(.orange)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: speed)
+            }
+
+            if let d = sourceDuration {
+                Text("原片 \(Self.format(d)) ÷ \(Int(speed))x")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                TargetTimeline(predicted: predicted ?? d, targets: targets.map { $0.seconds })
+                    .frame(height: 28)
+
+                Text("一鍵對準平台長度（Reels / TikTok / Shorts）")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(targets.indices, id: \.self) { i in
+                        let t = targets[i]
+                        let fits = (predicted ?? .infinity) <= t.seconds
+                        let s = speedFor(t.seconds)
+                        Button {
+                            if let s { withAnimation(.snappy) { speed = s } }
+                        } label: {
+                            VStack(spacing: 2) {
+                                HStack(spacing: 3) {
+                                    if fits { Image(systemName: "checkmark").font(.system(size: 9, weight: .black)) }
+                                    Text(t.label).font(.system(.caption, design: .monospaced)).bold()
+                                }
+                                Text(s.map { "\(Int($0))x" } ?? "太長")
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(fits ? Color.green.opacity(0.25) : Color.white.opacity(0.2))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(s == nil)
+                    }
+                }
+            } else {
+                Text("選擇影片後會即時計算輸出長度").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .background(Color.orange.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// 0–120s scale with tick marks at each target and a marker for the predicted length.
+struct TargetTimeline: View {
+    let predicted: Double
+    let targets: [Double]
+    private let scaleMax: Double = 120
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let x = { (sec: Double) -> CGFloat in CGFloat(min(sec, scaleMax) / scaleMax) * w }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.35)).frame(height: 6)
+                Capsule()
+                    .fill(LinearGradient(colors: [.green, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(6, x(predicted)), height: 6)
+                    .animation(.snappy, value: predicted)
+                ForEach(targets, id: \.self) { t in
+                    VStack(spacing: 1) {
+                        Rectangle().fill(Color.primary.opacity(0.5)).frame(width: 1.5, height: 12)
+                        Text("\(Int(t))").font(.system(size: 8, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                    .position(x: x(t), y: 14)
+                }
+                Image(systemName: "arrowtriangle.down.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .position(x: x(predicted), y: 2)
+                    .animation(.snappy, value: predicted)
             }
         }
     }

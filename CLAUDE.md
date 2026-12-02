@@ -1,7 +1,7 @@
 # B2nd PixelBox (code name PixelMediaBox)
 
 Free iOS video/photo tools: 0 ads, 0 subscription, 0 tracking. Brand series: BananaTheSecond (short: B2nd).
-SwiftUI, iOS 17+, iPhone only, no third-party dependencies. All processing is on-device (AVFoundation, ImageIO, PDFKit).
+SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-party dependencies. All processing is on-device (AVFoundation, ImageIO, PDFKit).
 
 ## Project generation
 - The Xcode project is generated, not committed: `python3 gen_proj.py . com.charleschau.pixelmediabox`
@@ -26,3 +26,8 @@ SwiftUI, iOS 17+, iPhone only, no third-party dependencies. All processing is on
 - Work on a feature branch, commit with clear messages, push to origin. Do not commit .team_id or build output.
 - Install on the iPhone: `./phone.sh` (UDID from .device_udid, git-ignored)
 - Upload to App Store Connect: bump CURRENT_PROJECT_VERSION in gen_proj.py, then `./release.sh`
+
+## Layout & animation
+- Tool workspaces use ToolSplitLayout: children marked .toolMediaPane() go left on wide screens (>= 700pt), controls go right.
+- iPad presents tools full screen (adaptiveToolPresentation); iPhone uses a large sheet.
+- Tool icons use AnimatedPixelIcon (per-function animation). No generic bounce. SNS tiles use .squashStretch().

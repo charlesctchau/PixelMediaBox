@@ -221,7 +221,7 @@ struct ContentView: View {
                     .iosGlass(cornerRadius: 18)
 
                     LazyVGrid(
-                        columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
+                        columns: [GridItem(.adaptive(minimum: 165), spacing: 14)],
                         spacing: 14
                     ) {
                         ForEach(filteredTools) { tool in
@@ -230,11 +230,7 @@ struct ContentView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 10) {
                                     HStack {
-                                        PixelSpriteView(
-                                            grid: tool.icon.grid,
-                                            palette: PixelIconType.defaultPalette,
-                                            pixelSize: 3.5
-                                        )
+                                        AnimatedPixelIcon(icon: tool.icon, pixelSize: 3.5)
                                         .padding(8)
                                         .background(tool.accentColor.opacity(0.18))
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -301,10 +297,8 @@ struct ContentView: View {
         .sheet(isPresented: $showSupport) {
             SupportView()
         }
-        .sheet(item: $activeTool) { tool in
+        .adaptiveToolPresentation(item: $activeTool) { tool in
             ToolWorkspaceSheet(tool: tool)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
     }
 }
@@ -321,7 +315,7 @@ struct ToolWorkspaceSheet: View {
             ScrollView {
                 VStack(spacing: 18) {
                     HStack {
-                        PixelSpriteView(grid: tool.icon.grid, palette: PixelIconType.defaultPalette, pixelSize: 4)
+                        AnimatedPixelIcon(icon: tool.icon, pixelSize: 4)
                         VStack(alignment: .leading) {
                             Text(tool.title).font(.title2.bold())
                             Text(tool.funnyTag).font(.caption).foregroundStyle(.secondary)

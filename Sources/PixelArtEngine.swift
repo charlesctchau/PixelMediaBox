@@ -40,7 +40,7 @@ struct PixelSpriteView: View {
     let grid: [String]
     let palette: [Character: Color]
     var pixelSize: CGFloat = 4
-    var animated: Bool = true
+    var animated: Bool = false
 
     var body: some View {
         if animated {

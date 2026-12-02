@@ -137,6 +137,7 @@ struct SupportView: View {
             Button { openURL(u) } label: {
                 VStack(spacing: 6) {
                     PixelSpriteView(grid: link.grid, palette: link.palette, pixelSize: 3.5)
+                        .squashStretch(phase: Double(abs(link.id.hashValue % 7)))
                     Text(link.title)
                         .font(.system(.caption2, design: .monospaced)).bold()
                         .lineLimit(1)
