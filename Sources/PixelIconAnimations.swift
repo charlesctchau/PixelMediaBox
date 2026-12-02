@@ -72,10 +72,11 @@ struct AnimatedPixelIcon: View {
             // Two L brackets slide in and out diagonally, framing the shot.
             let l1 = PixelGrid.layer(grid) { x, y in y == 2 || ((2...3).contains(x) && y != 7) }
             let l2 = PixelGrid.layer(grid) { x, y in y == 7 || ((8...9).contains(x) && y != 2) }
-            let d = step(1.5 * (0.5 + 0.5 * sin(t * 3.2)), 0.5) * pixelSize
+            // Brackets only move outward from the rest pose so they never cross into a "#" shape.
+            let d = step(1.0 * (0.5 + 0.5 * sin(t * 3.2)), 0.5) * pixelSize
             ZStack {
-                sprite(l1).offset(x: d, y: d)
-                sprite(l2).offset(x: -d, y: -d)
+                sprite(l1).offset(x: -d, y: -d)
+                sprite(l2).offset(x: d, y: d)
             }
 
         case .compressor:
