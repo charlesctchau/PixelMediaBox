@@ -26,6 +26,7 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 - Work on a feature branch, commit with clear messages, push to origin. Do not commit .team_id or build output.
 - Install on the iPhone: `./phone.sh` (UDID from .device_udid, git-ignored)
 - Upload to App Store Connect: bump CURRENT_PROJECT_VERSION in gen_proj.py, then `./release.sh`
+- App Store screenshots (simulators): `./shots.sh` -> ~/Desktop/AppStoreShots
 
 ## Layout & animation
 - Tool workspaces use ToolSplitLayout: children marked .toolMediaPane() go left on wide screens (>= 700pt), controls go right.

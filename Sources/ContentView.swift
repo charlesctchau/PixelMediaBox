@@ -300,6 +300,18 @@ struct ContentView: View {
         .sheet(isPresented: $showSupport) {
             SupportView()
         }
+        .task {
+            // Screenshot automation: launch with `-PMB_OPEN_TOOL speed` or `-PMB_OPEN_ABOUT YES`.
+            let defaults = UserDefaults.standard
+            if let raw = defaults.string(forKey: "PMB_OPEN_TOOL"),
+               let tool = tools.first(where: { $0.kind.rawValue == raw }) {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)   // let the splash finish
+                activeTool = tool
+            } else if defaults.bool(forKey: "PMB_OPEN_ABOUT") {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                showSupport = true
+            }
+        }
         .adaptiveToolPresentation(item: $activeTool) { tool in
             ToolWorkspaceSheet(tool: tool)
         }
