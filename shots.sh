@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 BUNDLE_ID="com.charleschau.pixelmediabox"
 OUT="${OUT:-$HOME/Desktop/AppStoreShots}"
 DEVICES=("iPhone 17 Pro Max" "iPad Pro 13-inch (M5)")
-mkdir -p "$OUT"
+rm -rf "$OUT" && mkdir -p "$OUT"   # start clean so old shots never mix in
 
 python3 gen_proj.py . "$BUNDLE_ID" >/dev/null
 DERIVED="$HOME/setup/PixelMediaBox_shots"
@@ -21,7 +21,7 @@ for NAME in "${DEVICES[@]}"; do
   TAG=$(echo "$NAME" | tr -cd '[:alnum:]')
   xcrun simctl boot "$UDID" 2>/dev/null || true
   xcrun simctl bootstatus "$UDID" -b >/dev/null
-  xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
+  xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState discharging --batteryLevel 100 \
     --wifiBars 3 --cellularMode active --cellularBars 4
   xcrun simctl install "$UDID" "$APP"
 
