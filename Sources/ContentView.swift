@@ -49,7 +49,7 @@ struct ContentView: View {
             kind: .speed,
             title: "縮時與變速",
             subtitle: "1x~64x 加速・音軌自訂",
-            funnyTag: "老闆廢話快轉器",
+            funnyTag: "廢話快轉器",
             category: .video,
             icon: .timelapseRocket,
             accentColor: .orange
@@ -67,7 +67,7 @@ struct ContentView: View {
             kind: .compress,
             title: "影片體積壓縮",
             subtitle: "HEVC / H.264・即時預估容量",
-            funnyTag: "WhatsApp 救星",
+            funnyTag: "傳訊秒送",
             category: .video,
             icon: .compressor,
             accentColor: .green
@@ -76,7 +76,7 @@ struct ContentView: View {
             kind: .cropRotate,
             title: "畫面裁切旋轉",
             subtitle: "16:9 / 9:16 / 1:1・鏡像翻轉",
-            funnyTag: "治好歪脖子鏡頭",
+            funnyTag: "歪脖子救星",
             category: .video,
             icon: .cropFrame,
             accentColor: .cyan
@@ -85,7 +85,7 @@ struct ContentView: View {
             kind: .audioGif,
             title: "提取音訊 / GIF",
             subtitle: "轉 M4A/WAV・高畫質動態 GIF",
-            funnyTag: "迷因製造工廠",
+            funnyTag: "迷因工廠",
             category: .video,
             icon: .musicNote,
             accentColor: .purple
@@ -94,7 +94,7 @@ struct ContentView: View {
             kind: .batchPhoto,
             title: "批次壓縮縮放",
             subtitle: "多圖調整解析度・HEIC/JPG 互轉",
-            funnyTag: "記憶體空間釋放術",
+            funnyTag: "空間釋放術",
             category: .photo,
             icon: .batchPhotos,
             accentColor: .yellow
@@ -103,7 +103,7 @@ struct ContentView: View {
             kind: .privacyExif,
             title: "隱私 EXIF 清除",
             subtitle: "檢視相機參數・一鍵抹除 GPS",
-            funnyTag: "行蹤隱形斗篷",
+            funnyTag: "隱形斗篷",
             category: .photo,
             icon: .ghostPrivacy,
             accentColor: .indigo
@@ -239,6 +239,9 @@ struct ContentView: View {
 
                                         Text(tool.funnyTag)
                                             .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                            .layoutPriority(1)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 4)
                                             .background(tool.accentColor.opacity(0.2))

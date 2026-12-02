@@ -148,7 +148,7 @@ enum VideoCodecOption: String, CaseIterable, Identifiable {
 
 enum VideoQualityPreset: String, CaseIterable, Identifiable {
     case light = "輕度壓縮 (1080p 高畫質)"
-    case balanced = "均衡推薦 (720p WhatsApp)"
+    case balanced = "均衡推薦 (720p 傳訊用)"
     case extreme = "極限瘦身 (540p 小體積)"
     var id: String { rawValue }
 
