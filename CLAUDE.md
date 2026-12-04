@@ -35,5 +35,5 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 
 ## Localization
 - Source strings are Traditional Chinese; wrap every user-facing string in `L("...")` (`%@` placeholders, args as String).
-- Add English and zh-Hans entries to `translations` in Sources/Localization.swift for each new string. Non-Chinese devices get English.
+- Add en, zh-Hans, ja and ko entries to `translations` in Sources/Localization.swift for each new string. Non-Chinese devices get English.
 - Per-language app name / permission text: Sources/<lang>.lproj/InfoPlist.strings.
