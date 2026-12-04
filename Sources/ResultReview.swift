@@ -42,7 +42,7 @@ struct ResultReviewCard: View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "sparkles").foregroundStyle(.orange)
-                Text(message ?? "完成！").font(.subheadline.bold())
+                Text(message ?? L("完成！")).font(.subheadline.bold())
                 Spacer()
             }
 
@@ -57,19 +57,19 @@ struct ResultReviewCard: View {
 
             HStack(spacing: 10) {
                 if kind.canSaveToPhotos {
-                    actionButton(saved ? "已存入相簿" : (saving ? "儲存中…" : "存入相簿"),
+                    actionButton(saved ? L("已存入相簿") : (saving ? L("儲存中…") : L("存入相簿")),
                                  icon: saved ? "checkmark.circle.fill" : "square.and.arrow.down",
                                  tint: saved ? .green : .blue) {
                         save()
                     }
                     .disabled(saved || saving)
                 }
-                actionButton(kind.canSaveToPhotos ? "分享" : "分享 / 存至檔案",
+                actionButton(kind.canSaveToPhotos ? L("分享") : L("分享 / 存至檔案"),
                              icon: "square.and.arrow.up", tint: .purple) {
                     showShare = true
                 }
                 if onDiscard != nil {
-                    actionButton("捨棄", icon: "trash", tint: .red) {
+                    actionButton(L("捨棄"), icon: "trash", tint: .red) {
                         if saved { discard() } else { confirmDiscard = true }
                     }
                 }
@@ -80,9 +80,9 @@ struct ResultReviewCard: View {
         .sheet(isPresented: $showShare, onDismiss: { successToken += 1 }) {
             ShareSheet(items: outputs)
         }
-        .confirmationDialog("捨棄這個結果？尚未儲存的檔案會被刪除。", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("捨棄", role: .destructive) { discard() }
-            Button("取消", role: .cancel) {}
+        .confirmationDialog(L("捨棄這個結果？尚未儲存的檔案會被刪除。"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(L("捨棄"), role: .destructive) { discard() }
+            Button(L("取消"), role: .cancel) {}
         }
         .trackSuccess(successToken)
         .preference(key: ResultShownKey.self, value: outputs.first)
@@ -175,7 +175,7 @@ struct ZoomableImage: View {
         if let img = UIImage(contentsOfFile: url.path) {
             Image(uiImage: img).resizable().scaledToFit()
         } else {
-            Text("無法預覽圖片").font(.caption)
+            Text(L("無法預覽圖片")).font(.caption)
         }
     }
 }

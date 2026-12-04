@@ -52,19 +52,19 @@ enum MediaBoxError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noVideoTrack:
-            return "找不到影片軌道"
+            return L("找不到影片軌道")
         case .noAudioTrack:
-            return "此影片沒有音訊軌道"
+            return L("此影片沒有音訊軌道")
         case .compositionFailed:
-            return "無法建立媒體處理管線"
+            return L("無法建立媒體處理管線")
         case .invalidParameters(let msg):
             return msg
         case .exportFailed(let msg):
-            return "輸出失敗：\(msg)"
+            return L("輸出失敗：%@", "\(msg)")
         case .imageLoadFailed:
-            return "無法讀取圖片檔案"
+            return L("無法讀取圖片檔案")
         case .photosDenied:
-            return "沒有相簿寫入權限，請到「設定 > PixelBox」開啟"
+            return L("沒有相簿寫入權限，請到「設定 > PixelBox」開啟")
         }
     }
 }
@@ -123,7 +123,7 @@ enum FormatHelper {
     static func fileSizeString(url: URL) -> String {
         guard let attr = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = attr[.size] as? Int64 else {
-            return "未知大小"
+            return L("未知大小")
         }
         return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
@@ -179,7 +179,7 @@ enum ExportRunner {
             }
             poll.cancel()
             guard session.status == .completed else {
-                throw MediaBoxError.exportFailed(session.error?.localizedDescription ?? "未知錯誤")
+                throw MediaBoxError.exportFailed(session.error?.localizedDescription ?? L("未知錯誤"))
             }
             onProgress(1.0)
         }

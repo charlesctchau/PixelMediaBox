@@ -35,93 +35,93 @@ struct ContentView: View {
     @State private var selectedCategory: ToolCategory = .all
     @State private var activeTool: PixelToolItem?
     @State private var showSupport = false
-    @State private var mascotQuote: String = "0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！"
+    @State private var mascotQuote: String = L("0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！")
 
     private let funnyQuotes = [
-        "0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！",
-        "其他 App 還要看 30 秒廣告？我連網路線都拔掉了！",
-        "提示：縮時攝影選「花栗鼠加速」會讓老闆講話變超可愛。",
-        "別擔心隱私，你的照片連 1 Byte 都不會離開這支 iPhone。"
+        L("0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！"),
+        L("其他 App 還要看 30 秒廣告？我連網路線都拔掉了！"),
+        L("提示：縮時攝影選「花栗鼠加速」會讓老闆講話變超可愛。"),
+        L("別擔心隱私，你的照片連 1 Byte 都不會離開這支 iPhone。")
     ]
 
     private let tools: [PixelToolItem] = [
         PixelToolItem(
             kind: .speed,
-            title: "縮時與變速",
-            subtitle: "1x~64x 加速・音軌自訂",
-            funnyTag: "廢話快轉器",
+            title: L("縮時與變速"),
+            subtitle: L("1x~64x 加速・音軌自訂"),
+            funnyTag: L("廢話快轉器"),
             category: .video,
             icon: .timelapseRocket,
             accentColor: .orange
         ),
         PixelToolItem(
             kind: .trimMerge,
-            title: "快速剪輯合併",
-            subtitle: "秒速裁切頭尾・多段影片串接",
-            funnyTag: "光速剪刀手",
+            title: L("快速剪輯合併"),
+            subtitle: L("秒速裁切頭尾・多段影片串接"),
+            funnyTag: L("光速剪刀手"),
             category: .video,
             icon: .scissors,
             accentColor: .pink
         ),
         PixelToolItem(
             kind: .compress,
-            title: "影片體積壓縮",
-            subtitle: "HEVC / H.264・即時預估容量",
-            funnyTag: "傳訊秒送",
+            title: L("影片體積壓縮"),
+            subtitle: L("HEVC / H.264・即時預估容量"),
+            funnyTag: L("傳訊秒送"),
             category: .video,
             icon: .compressor,
             accentColor: .green
         ),
         PixelToolItem(
             kind: .cropRotate,
-            title: "畫面裁切旋轉",
-            subtitle: "16:9 / 9:16 / 1:1・鏡像翻轉",
-            funnyTag: "歪脖子救星",
+            title: L("畫面裁切旋轉"),
+            subtitle: L("16:9 / 9:16 / 1:1・鏡像翻轉"),
+            funnyTag: L("歪脖子救星"),
             category: .video,
             icon: .cropFrame,
             accentColor: .cyan
         ),
         PixelToolItem(
             kind: .audioGif,
-            title: "提取音訊 / GIF",
-            subtitle: "轉 M4A/WAV・高畫質動態 GIF",
-            funnyTag: "迷因工廠",
+            title: L("提取音訊 / GIF"),
+            subtitle: L("轉 M4A/WAV・高畫質動態 GIF"),
+            funnyTag: L("迷因工廠"),
             category: .video,
             icon: .musicNote,
             accentColor: .purple
         ),
         PixelToolItem(
             kind: .batchPhoto,
-            title: "批次壓縮縮放",
-            subtitle: "多圖調整解析度・HEIC/JPG 互轉",
-            funnyTag: "空間釋放術",
+            title: L("批次壓縮縮放"),
+            subtitle: L("多圖調整解析度・HEIC/JPG 互轉"),
+            funnyTag: L("空間釋放術"),
             category: .photo,
             icon: .batchPhotos,
             accentColor: .yellow
         ),
         PixelToolItem(
             kind: .privacyExif,
-            title: "隱私 EXIF 清除",
-            subtitle: "檢視相機參數・一鍵抹除 GPS",
-            funnyTag: "隱形斗篷",
+            title: L("隱私 EXIF 清除"),
+            subtitle: L("檢視相機參數・一鍵抹除 GPS"),
+            funnyTag: L("隱形斗篷"),
             category: .photo,
             icon: .ghostPrivacy,
             accentColor: .indigo
         ),
         PixelToolItem(
             kind: .stitchWatermark,
-            title: "長圖拼接浮水印",
-            subtitle: "對話長截圖拼接・自訂像素印章",
-            funnyTag: "吃瓜群眾必備",
+            title: L("長圖拼接浮水印"),
+            subtitle: L("對話長截圖拼接・自訂像素印章"),
+            funnyTag: L("吃瓜群眾必備"),
             category: .photo,
             icon: .stitchPuzzle,
             accentColor: .mint
         ),
         PixelToolItem(
             kind: .imagesToPDF,
-            title: "圖片轉 PDF",
-            subtitle: "多圖合併 A4 文件・掃描增強",
-            funnyTag: "免訂閱掃描儀",
+            title: L("圖片轉 PDF"),
+            subtitle: L("多圖合併 A4 文件・掃描增強"),
+            funnyTag: L("免訂閱掃描儀"),
             category: .photo,
             icon: .pdfScroll,
             accentColor: .red
@@ -143,7 +143,7 @@ struct ContentView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             AnimatedBrandTitle(text: "B2ND PIXELBOX")
-                            Text("100% 離線原生引擎 • 9 大工具全開")
+                            Text(L("100% 離線原生引擎 • 9 大工具全開"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -202,7 +202,7 @@ struct ContentView: View {
                                     selectedCategory = category
                                 }
                             } label: {
-                                Text(category.rawValue)
+                                Text(L(category.rawValue))
                                     .font(.system(.subheadline, design: .rounded))
                                     .fontWeight(selectedCategory == category ? .bold : .medium)
                                     .frame(maxWidth: .infinity)
@@ -276,10 +276,10 @@ struct ContentView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(AppLinks.isOpenSource
                                      ? "Open Source on GitHub • MIT License"
-                                     : "Made by \(AppLinks.brand) • 支持作者")
+                                     : L("Made by %@ • 支持作者", "\(AppLinks.brand)"))
                                     .font(.system(.caption, design: .monospaced))
                                     .bold()
-                                Text("無追蹤 SDK • 全程本機處理")
+                                Text(L("無追蹤 SDK • 全程本機處理"))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -336,7 +336,7 @@ struct ToolWorkspaceSheet: View {
                             Text(tool.funnyTag).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("關閉") { dismiss() }
+                        Button(L("關閉")) { dismiss() }
                             .font(.subheadline.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)

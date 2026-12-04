@@ -53,7 +53,7 @@ final class LoopingPlayerModel: ObservableObject {
 struct LivePreviewCard: View {
     let url: URL
     var rate: Double = 1
-    var label: String = "預覽"
+    var label: String = L("預覽")
     var aspectCrop: CGFloat? = nil
     var rotationDegrees: Int = 0
     var mirror: Bool = false
@@ -66,10 +66,10 @@ struct LivePreviewCard: View {
             HStack {
                 Image(systemName: isResult ? "checkmark.seal.fill" : "play.tv.fill")
                     .foregroundStyle(isResult ? .green : .primary)
-                Text(isResult ? "輸出結果預覽（尚未儲存，請到下方選擇）" : label).font(.caption.bold())
+                Text(isResult ? L("輸出結果預覽（尚未儲存，請到下方選擇）") : label).font(.caption.bold())
                 Spacer()
                 if rate != 1 && !isResult {
-                    Text("\(Int(rate))x 即時預覽")
+                    Text(L("%@x 即時預覽", "\(Int(rate))"))
                         .font(.system(.caption2, design: .monospaced)).bold()
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.orange.opacity(0.25))
@@ -139,11 +139,11 @@ struct BusyProgressPanel: View {
     let colors: [Color]
 
     private let quips = [
-        "BananaTheSecond 正在全力加工中…",
-        "像素小精靈搬運影格中…",
-        "請勿鎖屏，香蕉正在變身！",
-        "本機運算中，0 位元上傳雲端",
-        "快好了…BananaTheSecond 在擦汗"
+        L("BananaTheSecond 正在全力加工中…"),
+        L("像素小精靈搬運影格中…"),
+        L("請勿鎖屏，香蕉正在變身！"),
+        L("本機運算中，0 位元上傳雲端"),
+        L("快好了…BananaTheSecond 在擦汗")
     ]
 
     var body: some View {

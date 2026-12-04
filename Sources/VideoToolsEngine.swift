@@ -23,7 +23,7 @@ enum TrimMergeEngine {
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
         guard !clips.isEmpty else {
-            throw MediaBoxError.invalidParameters("請至少選擇一支影片")
+            throw MediaBoxError.invalidParameters(L("請至少選擇一支影片"))
         }
 
         let comp = AVMutableComposition()
@@ -526,7 +526,7 @@ enum AudioGifExtractEngine {
             }
 
             guard writer.status == .completed else {
-                throw MediaBoxError.exportFailed(writer.error?.localizedDescription ?? "WAV 轉檔失敗")
+                throw MediaBoxError.exportFailed(writer.error?.localizedDescription ?? L("WAV 轉檔失敗"))
             }
             onProgress(1.0)
             return outURL
@@ -586,11 +586,11 @@ enum AudioGifExtractEngine {
             onProgress(Double(i + 1) / Double(totalFrames))
         }
         guard lastImage != nil else {
-            throw MediaBoxError.exportFailed("無法從影片擷取畫面")
+            throw MediaBoxError.exportFailed(L("無法從影片擷取畫面"))
         }
 
         guard CGImageDestinationFinalize(destination) else {
-            throw MediaBoxError.exportFailed("GIF 封裝失敗")
+            throw MediaBoxError.exportFailed(L("GIF 封裝失敗"))
         }
         onProgress(1.0)
         return outURL

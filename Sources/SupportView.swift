@@ -12,6 +12,7 @@ enum AppLinks {
     static let x = "https://x.com/charlesctchau"
     static let github = "https://github.com/charlesctchau/PixelMediaBox"
     static let isOpenSource = true
+    static let appStoreReview = "https://apps.apple.com/app/id6840869616?action=write-review"
 }
 
 // MARK: - Success counter, review prompt and one-time support card
@@ -63,7 +64,6 @@ struct SupportView: View {
     var isFirstTimeCard = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @Environment(\.requestReview) private var requestReview
 
     private var versionText: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-"
@@ -78,7 +78,7 @@ struct SupportView: View {
                 VStack(spacing: 16) {
                     HStack {
                         Spacer()
-                        Button("關閉") { dismiss() }
+                        Button(L("關閉")) { dismiss() }
                             .font(.subheadline.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -87,11 +87,11 @@ struct SupportView: View {
 
                     PixelMascotView(height: 110)
 
-                    Text(isFirstTimeCard ? "嗶嗶！你已經用我完成 5 次任務了！" : "關於 \(AppLinks.brand)")
+                    Text(isFirstTimeCard ? L("嗶嗶！你已經用我完成 5 次任務了！") : L("關於 %@", "\(AppLinks.brand)"))
                         .font(.system(.title3, design: .rounded).bold())
                         .multilineTextAlignment(.center)
 
-                    Text("這個 App 永久免費：0 廣告、0 訂閱、0 追蹤。\n如果它幫到你，訂閱我的 YouTube 或到 GitHub 看看，就是對我最大的支持！")
+                    Text(L("這個 App 永久免費：0 廣告、0 訂閱、0 追蹤。\n如果它幫到你，訂閱我的 YouTube 或到 GitHub 看看，就是對我最大的支持！"))
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
@@ -102,13 +102,16 @@ struct SupportView: View {
                                 snsTile(link)
                             }
                         }
-                        Button { requestReview() } label: {
-                            rowLabel("在 App Store 評分", icon: "star.fill", tint: .orange)
+                        Button {
+                            // Always opens the review page; the system prompt is rate-limited and may not appear.
+                            if let u = URL(string: AppLinks.appStoreReview) { openURL(u) }
+                        } label: {
+                            rowLabel(L("在 App Store 評分"), icon: "star.fill", tint: .orange)
                         }
                         .buttonStyle(.plain)
                     }
 
-                    Text("\(AppLinks.brand) • \(versionText)\n所有處理皆在本機完成，不上傳任何檔案")
+                    Text(L("%@ • %@\n所有處理皆在本機完成，不上傳任何檔案", "\(AppLinks.brand)", "\(versionText)"))
                         .font(.caption2)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)

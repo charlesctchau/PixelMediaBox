@@ -32,3 +32,8 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 - Tool workspaces use ToolSplitLayout: children marked .toolMediaPane() go left on wide screens (>= 700pt), controls go right.
 - iPad presents tools full screen (adaptiveToolPresentation); iPhone uses a large sheet.
 - Tool icons use AnimatedPixelIcon (per-function animation). No generic bounce. SNS tiles use .squashStretch().
+
+## Localization
+- Source strings are Traditional Chinese; wrap every user-facing string in `L("...")` (`%@` placeholders, args as String).
+- Add English and zh-Hans entries to `translations` in Sources/Localization.swift for each new string. Non-Chinese devices get English.
+- Per-language app name / permission text: Sources/<lang>.lproj/InfoPlist.strings.

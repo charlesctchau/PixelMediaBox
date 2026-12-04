@@ -35,7 +35,7 @@ struct SpeedWorkspaceView: View {
 
     private var outputDurationText: String? {
         guard let d = sourceDuration else { return nil }
-        return String(format: "原片 %.1f 秒 → 輸出約 %.1f 秒", d, d / speedMultiplier)
+        return String(format: L("原片 %.1f 秒 → 輸出約 %.1f 秒"), d, d / speedMultiplier)
     }
 
     var body: some View {
@@ -44,8 +44,8 @@ struct SpeedWorkspaceView: View {
                 PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: sourceURL != nil,
-                        emptyText: "點擊從相簿選擇影片（免上傳直讀）",
-                        loadedText: "已載入影片！可重新點擊更換",
+                        emptyText: L("點擊從相簿選擇影片（免上傳直讀）"),
+                        loadedText: L("已載入影片！可重新點擊更換"),
                         detailText: errorMessage != nil && sourceURL == nil ? errorMessage : outputDurationText,
                         accent: tool.accentColor,
                         isLoading: isLoadingPick
@@ -57,7 +57,7 @@ struct SpeedWorkspaceView: View {
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
                 } else if outputURL == nil, let sourceURL {
-                    LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: "加速效果預覽")
+                    LivePreviewCard(url: sourceURL, rate: speedMultiplier, label: L("加速效果預覽"))
                 }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
@@ -69,7 +69,7 @@ struct SpeedWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("縮時速度倍率").font(.headline)
+                    Text(L("縮時速度倍率")).font(.headline)
                     Spacer()
                     Text("\(Int(speedMultiplier))x")
                         .font(.system(.title3, design: .monospaced)).bold()
@@ -92,14 +92,14 @@ struct SpeedWorkspaceView: View {
                 PredictedDurationPanel(sourceDuration: sourceDuration, speed: $speedMultiplier)
 
                 Divider()
-                Text("音軌處理模式").font(.headline)
+                Text(L("音軌處理模式")).font(.headline)
 
                 ForEach(AudioMode.allCases) { mode in
                     Button { audioMode = mode } label: {
                         HStack {
                             Image(systemName: audioMode == mode ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(audioMode == mode ? .orange : .secondary)
-                            Text(mode.rawValue).font(.subheadline)
+                            Text(L(mode.rawValue)).font(.subheadline)
                             Spacer()
                         }
                         .padding(10)
@@ -110,13 +110,13 @@ struct SpeedWorkspaceView: View {
                 }
 
                 if (audioMode == .pitchCorrected || audioMode == .keepFast) && speedMultiplier > SpeedEngine.maxPitchCorrectedSpeed {
-                    Text("原聲最高支援 32x，超過時輸出會自動靜音。")
+                    Text(L("原聲最高支援 32x，超過時輸出會自動靜音。"))
                         .font(.caption).foregroundStyle(.orange)
                 }
 
                 if audioMode == .customBGM {
                     Button { showBGMImporter = true } label: {
-                        Label(bgmURL?.lastPathComponent ?? "選擇音樂檔案…", systemImage: "music.note")
+                        Label(bgmURL?.lastPathComponent ?? L("選擇音樂檔案…"), systemImage: "music.note")
                             .font(.subheadline)
                             .frame(maxWidth: .infinity)
                             .padding(10)
@@ -128,7 +128,7 @@ struct SpeedWorkspaceView: View {
 
                 Divider()
                 HStack {
-                    Text("輸出幀率 (FPS)").font(.headline)
+                    Text(L("輸出幀率 (FPS)")).font(.headline)
                     Spacer()
                     Picker("FPS", selection: $targetFPS) {
                         Text("24 fps").tag(24)
@@ -144,7 +144,7 @@ struct SpeedWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? (progress < 0.01 ? "準備中… 已過 \(elapsedSeconds) 秒" : "處理中 \(Int(progress * 100))% ・ 已過 \(elapsedSeconds) 秒") : "啟動本機硬體加速輸出",
+                title: isExporting ? (progress < 0.01 ? L("準備中… 已過 %@ 秒", "\(elapsedSeconds)") : L("處理中 %@% ・ 已過 %@ 秒", "\(Int(progress * 100))", "\(elapsedSeconds)")) : L("啟動本機硬體加速輸出"),
                 icon: "cpu.fill",
                 colors: [.orange, .pink],
                 isBusy: isExporting,
@@ -175,7 +175,7 @@ struct SpeedWorkspaceView: View {
         }
         do {
             guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
-                errorMessage = "無法讀取這支影片"
+                errorMessage = L("無法讀取這支影片")
                 return
             }
             if let old = sourceURL { try? FileManager.default.removeItem(at: old) }
@@ -183,7 +183,7 @@ struct SpeedWorkspaceView: View {
             let d = try await AVURLAsset(url: movie.url).load(.duration)
             sourceDuration = d.seconds
         } catch {
-            errorMessage = "讀取失敗：\(error.localizedDescription)"
+            errorMessage = L("讀取失敗：%@", "\(error.localizedDescription)")
         }
     }
 
@@ -197,7 +197,7 @@ struct SpeedWorkspaceView: View {
             try FileManager.default.copyItem(at: url, to: dest)
             bgmURL = dest
         } catch {
-            errorMessage = "無法讀取音樂檔：\(error.localizedDescription)"
+            errorMessage = L("無法讀取音樂檔：%@", "\(error.localizedDescription)")
         }
     }
 
@@ -227,7 +227,7 @@ struct SpeedWorkspaceView: View {
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
-                resultMessage = "完成（\(FormatHelper.fileSizeString(url: out))），請預覽後選擇儲存"
+                resultMessage = L("完成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -262,9 +262,9 @@ struct TrimMergeWorkspaceView: View {
                 PhotosPicker(selection: $selectedItems, maxSelectionCount: 10, matching: .videos, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: !clips.isEmpty,
-                        emptyText: "選擇 1~10 支影片進行裁切或合併",
-                        loadedText: "已加入 \(clips.count) 段影片（點擊可新增更多）",
-                        detailText: clips.isEmpty ? nil : String(format: "預估合併總長：%.1f 秒", totalOutputSeconds),
+                        emptyText: L("選擇 1~10 支影片進行裁切或合併"),
+                        loadedText: L("已加入 %@ 段影片（點擊可新增更多）", "\(clips.count)"),
+                        detailText: clips.isEmpty ? nil : String(format: L("預估合併總長：%.1f 秒"), totalOutputSeconds),
                         accent: tool.accentColor
                     )
                 }
@@ -299,12 +299,12 @@ struct TrimMergeWorkspaceView: View {
                                 }
                             }
 
-                            Text(String(format: "片段區間：%.1fs ~ %.1fs (總長 %.1fs)", clip.trimStart, clip.trimEnd, clip.duration))
+                            Text(String(format: L("片段區間：%.1fs ~ %.1fs (總長 %.1fs)"), clip.trimStart, clip.trimEnd, clip.duration))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
                             HStack {
-                                Text("起點").font(.caption2)
+                                Text(L("起點")).font(.caption2)
                                 Slider(
                                     value: $clip.trimStart,
                                     in: 0...max(0.1, clip.trimEnd - 0.2)
@@ -312,7 +312,7 @@ struct TrimMergeWorkspaceView: View {
                                 .tint(.pink)
                             }
                             HStack {
-                                Text("終點").font(.caption2)
+                                Text(L("終點")).font(.caption2)
                                 Slider(
                                     value: $clip.trimEnd,
                                     in: min(clip.duration, clip.trimStart + 0.2)...max(0.2, clip.duration)
@@ -332,8 +332,8 @@ struct TrimMergeWorkspaceView: View {
             if clips.count > 1 {
                 Toggle(isOn: $fillFrame) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("方向不同時填滿畫面").font(.subheadline.bold())
-                        Text(fillFrame ? "放大並裁掉多出部分（無黑邊）" : "完整保留畫面（直/橫混合會有黑邊）")
+                        Text(L("方向不同時填滿畫面")).font(.subheadline.bold())
+                        Text(fillFrame ? L("放大並裁掉多出部分（無黑邊）") : L("完整保留畫面（直/橫混合會有黑邊）"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -343,7 +343,7 @@ struct TrimMergeWorkspaceView: View {
             }
 
             ActionGradientButton(
-                title: isExporting ? "剪輯合成中 \(Int(progress * 100))%" : (clips.count > 1 ? "開始合併（會重新編碼）" : "開始光速裁切"),
+                title: isExporting ? L("剪輯合成中 %@%", "\(Int(progress * 100))") : (clips.count > 1 ? L("開始合併（會重新編碼）") : L("開始光速裁切")),
                 icon: "scissors",
                 colors: [.pink, .orange],
                 isBusy: isExporting,
@@ -368,7 +368,7 @@ struct TrimMergeWorkspaceView: View {
                 let d = (try? await AVURLAsset(url: movie.url).load(.duration).seconds) ?? 1.0
                 let seg = VideoClipSegment(
                     url: movie.url,
-                    name: "片段 #\(clips.count + 1)",
+                    name: L("片段 #%@", "\(clips.count + 1)"),
                     duration: max(0.2, d),
                     trimStart: 0,
                     trimEnd: max(0.2, d)
@@ -394,7 +394,7 @@ struct TrimMergeWorkspaceView: View {
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
-                resultMessage = "完成（\(FormatHelper.fileSizeString(url: out))），請預覽後選擇儲存"
+                resultMessage = L("完成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -425,7 +425,7 @@ struct VideoCompressWorkspaceView: View {
         let origStr = ByteCountFormatter.string(fromByteCount: originalSizeBytes, countStyle: .file)
         let estBytes = Int64(Double(originalSizeBytes) * quality.estimatedFactor * (codec == .hevc ? 0.8 : 1.0))
         let estStr = ByteCountFormatter.string(fromByteCount: estBytes, countStyle: .file)
-        return "原始大小：\(origStr) → 預估壓縮後約 \(estStr)"
+        return L("原始大小：%@ → 預估壓縮後約 %@", "\(origStr)", "\(estStr)")
     }
 
     var body: some View {
@@ -434,8 +434,8 @@ struct VideoCompressWorkspaceView: View {
                 PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: sourceURL != nil,
-                        emptyText: "從相簿選擇需要瘦身的影片",
-                        loadedText: "已載入影片！點擊可更換",
+                        emptyText: L("從相簿選擇需要瘦身的影片"),
+                        loadedText: L("已載入影片！點擊可更換"),
                         detailText: estimateText,
                         accent: tool.accentColor
                     )
@@ -446,7 +446,7 @@ struct VideoCompressWorkspaceView: View {
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
                 } else if outputURL == nil, let sourceURL {
-                    LivePreviewCard(url: sourceURL, label: "原片預覽")
+                    LivePreviewCard(url: sourceURL, label: L("原片預覽"))
                 }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
@@ -457,13 +457,13 @@ struct VideoCompressWorkspaceView: View {
             .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("視訊編碼格式").font(.headline)
+                Text(L("視訊編碼格式")).font(.headline)
                 ForEach(VideoCodecOption.allCases) { opt in
                     Button { codec = opt } label: {
                         HStack {
                             Image(systemName: codec == opt ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(codec == opt ? .green : .secondary)
-                            Text(opt.rawValue).font(.subheadline)
+                            Text(L(opt.rawValue)).font(.subheadline)
                             Spacer()
                         }
                         .padding(10)
@@ -474,13 +474,13 @@ struct VideoCompressWorkspaceView: View {
                 }
 
                 Divider()
-                Text("壓縮目標畫質").font(.headline)
+                Text(L("壓縮目標畫質")).font(.headline)
                 ForEach(VideoQualityPreset.allCases) { preset in
                     Button { quality = preset } label: {
                         HStack {
                             Image(systemName: quality == preset ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(quality == preset ? .green : .secondary)
-                            Text(preset.rawValue).font(.subheadline)
+                            Text(L(preset.rawValue)).font(.subheadline)
                             Spacer()
                         }
                         .padding(10)
@@ -495,7 +495,7 @@ struct VideoCompressWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? "硬體壓縮中 \(Int(progress * 100))%" : "開始壓縮",
+                title: isExporting ? L("硬體壓縮中 %@%", "\(Int(progress * 100))") : L("開始壓縮"),
                 icon: "arrow.down.right.and.arrow.up.left",
                 colors: [.green, .mint],
                 isBusy: isExporting,
@@ -539,8 +539,8 @@ struct VideoCompressWorkspaceView: View {
                 let newSize = FormatHelper.fileSizeString(url: out)
                 let grew = FormatHelper.fileSizeBytes(url: out) >= originalSizeBytes
                 resultMessage = grew
-                    ? "完成，但體積沒有變小（\(newSize)）：原片可能已是高壓縮，建議改用「極限瘦身」"
-                    : "壓縮完成！實際體積：\(newSize)"
+                    ? L("完成，但體積沒有變小（%@）：原片可能已是高壓縮，建議改用「極限瘦身」", "\(newSize)")
+                    : L("壓縮完成！實際體積：%@", "\(newSize)")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -572,9 +572,9 @@ struct VideoTransformWorkspaceView: View {
                 PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: sourceURL != nil,
-                        emptyText: "選擇要裁切或旋轉的影片",
-                        loadedText: "已載入影片！點擊可更換",
-                        detailText: "目前設定：\(aspect.rawValue) ・ 旋轉 \(rotationDegrees)°\(mirrorHorizontal ? " ・ 鏡像" : "")",
+                        emptyText: L("選擇要裁切或旋轉的影片"),
+                        loadedText: L("已載入影片！點擊可更換"),
+                        detailText: L("目前設定：%@ ・ 旋轉 %@°%@", "\(L(aspect.rawValue))", "\(rotationDegrees)", "\(mirrorHorizontal ? L(" ・ 鏡像") : "")"),
                         accent: tool.accentColor
                     )
                 }
@@ -586,7 +586,7 @@ struct VideoTransformWorkspaceView: View {
                 } else if outputURL == nil, let sourceURL {
                     LivePreviewCard(
                         url: sourceURL,
-                        label: "裁切 / 旋轉效果預覽（黃框內為輸出範圍）",
+                        label: L("裁切 / 旋轉效果預覽（黃框內為輸出範圍）"),
                         aspectCrop: aspect.ratio,
                         rotationDegrees: rotationDegrees,
                         mirror: mirrorHorizontal
@@ -601,10 +601,10 @@ struct VideoTransformWorkspaceView: View {
             .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("畫面裁切比例").font(.headline)
+                Text(L("畫面裁切比例")).font(.headline)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(VideoAspectRatio.allCases) { item in
-                        Button(item.rawValue) { aspect = item }
+                        Button(L(item.rawValue)) { aspect = item }
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -616,12 +616,12 @@ struct VideoTransformWorkspaceView: View {
 
                 Divider()
                 HStack {
-                    Text("順時針旋轉角度").font(.headline)
+                    Text(L("順時針旋轉角度")).font(.headline)
                     Spacer()
                     Button {
                         rotationDegrees = (rotationDegrees + 90) % 360
                     } label: {
-                        Label("\(rotationDegrees)° (點我 +90°)", systemImage: "rotate.right")
+                        Label(L("%@° (點我 +90°)", "\(rotationDegrees)"), systemImage: "rotate.right")
                             .font(.subheadline.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
@@ -631,7 +631,7 @@ struct VideoTransformWorkspaceView: View {
                     .buttonStyle(.plain)
                 }
 
-                Toggle("水平鏡像翻轉 (自拍修正)", isOn: $mirrorHorizontal)
+                Toggle(L("水平鏡像翻轉 (自拍修正)"), isOn: $mirrorHorizontal)
                     .font(.subheadline.bold())
                     .tint(.cyan)
             }
@@ -640,7 +640,7 @@ struct VideoTransformWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? "渲染中 \(Int(progress * 100))%" : "開始輸出畫面",
+                title: isExporting ? L("渲染中 %@%", "\(Int(progress * 100))") : L("開始輸出畫面"),
                 icon: "crop.rotate",
                 colors: [.cyan, .blue],
                 isBusy: isExporting,
@@ -683,7 +683,7 @@ struct VideoTransformWorkspaceView: View {
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
-                resultMessage = "完成！請預覽後選擇儲存"
+                resultMessage = L("完成！請預覽後選擇儲存")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -715,8 +715,8 @@ struct AudioGifExtractWorkspaceView: View {
                 PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: sourceURL != nil,
-                        emptyText: "選擇要提取音訊或轉 GIF 的影片",
-                        loadedText: "已載入影片！點擊可更換",
+                        emptyText: L("選擇要提取音訊或轉 GIF 的影片"),
+                        loadedText: L("已載入影片！點擊可更換"),
                         detailText: nil,
                         accent: tool.accentColor
                     )
@@ -727,7 +727,7 @@ struct AudioGifExtractWorkspaceView: View {
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
                 } else if outputURL == nil, let sourceURL {
-                    LivePreviewCard(url: sourceURL, label: "原片預覽")
+                    LivePreviewCard(url: sourceURL, label: L("原片預覽"))
                 }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
@@ -738,13 +738,13 @@ struct AudioGifExtractWorkspaceView: View {
             .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("輸出格式").font(.headline)
+                Text(L("輸出格式")).font(.headline)
                 ForEach(ExtractOutputMode.allCases) { opt in
                     Button { mode = opt } label: {
                         HStack {
                             Image(systemName: mode == opt ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(mode == opt ? .purple : .secondary)
-                            Text(opt.rawValue).font(.subheadline)
+                            Text(L(opt.rawValue)).font(.subheadline)
                             Spacer()
                         }
                         .padding(10)
@@ -757,7 +757,7 @@ struct AudioGifExtractWorkspaceView: View {
                 if mode == .gif {
                     Divider()
                     HStack {
-                        Text("GIF 幀率").font(.subheadline.bold())
+                        Text(L("GIF 幀率")).font(.subheadline.bold())
                         Spacer()
                         Picker("GIF FPS", selection: $gifFPS) {
                             Text("10 fps").tag(10)
@@ -769,12 +769,12 @@ struct AudioGifExtractWorkspaceView: View {
                     }
 
                     HStack {
-                        Text("GIF 寬度限制").font(.subheadline.bold())
+                        Text(L("GIF 寬度限制")).font(.subheadline.bold())
                         Spacer()
                         Text("\(Int(gifWidth)) px").font(.system(.subheadline, design: .monospaced)).bold()
                     }
                     Slider(value: $gifWidth, in: 240...720, step: 60).tint(.purple)
-                    Text("提示：為避免記憶體過載，GIF 最長自動擷取前 15 秒。")
+                    Text(L("提示：為避免記憶體過載，GIF 最長自動擷取前 15 秒。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -784,7 +784,7 @@ struct AudioGifExtractWorkspaceView: View {
             .allowsHitTesting(!isExporting)   // keep colours while busy
 
             ActionGradientButton(
-                title: isExporting ? "轉換中 \(Int(progress * 100))%" : "立即生成",
+                title: isExporting ? L("轉換中 %@%", "\(Int(progress * 100))") : L("立即生成"),
                 icon: mode == .gif ? "sparkles" : "waveform",
                 colors: [.purple, .indigo],
                 isBusy: isExporting,
@@ -825,14 +825,14 @@ struct AudioGifExtractWorkspaceView: View {
                     ) { p in
                         Task { @MainActor in progress = p }
                     }
-                    resultMessage = "GIF 已生成（\(FormatHelper.fileSizeString(url: out))），請預覽後選擇儲存"
+                    resultMessage = L("GIF 已生成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
                 } else {
                     out = try await AudioGifExtractEngine.extractAudio(
                         source: src, asWAV: mode == .wav
                     ) { p in
                         Task { @MainActor in progress = p }
                     }
-                    resultMessage = "音訊提取完成（\(FormatHelper.fileSizeString(url: out))）"
+                    resultMessage = L("音訊提取完成（%@）", "\(FormatHelper.fileSizeString(url: out))")
                 }
                 outputURL = out
             } catch {
@@ -866,8 +866,8 @@ struct PhotoBatchWorkspaceView: View {
                 PhotosPicker(selection: $selectedItems, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: !imageURLs.isEmpty,
-                        emptyText: "批次選擇最多 30 張照片",
-                        loadedText: "已選取 \(imageURLs.count) 張照片",
+                        emptyText: L("批次選擇最多 30 張照片"),
+                        loadedText: L("已選取 %@ 張照片", "\(imageURLs.count)"),
                         detailText: nil,
                         accent: tool.accentColor
                     )
@@ -884,7 +884,7 @@ struct PhotoBatchWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("解析度縮放比例").font(.headline)
+                    Text(L("解析度縮放比例")).font(.headline)
                     Spacer()
                     Text("\(Int(scalePercent * 100))%")
                         .font(.system(.headline, design: .monospaced))
@@ -894,7 +894,7 @@ struct PhotoBatchWorkspaceView: View {
 
                 if format != .png {
                     HStack {
-                        Text("壓縮品質").font(.headline)
+                        Text(L("壓縮品質")).font(.headline)
                         Spacer()
                         Text("\(Int(quality * 100))%")
                             .font(.system(.headline, design: .monospaced))
@@ -904,10 +904,10 @@ struct PhotoBatchWorkspaceView: View {
                 }
 
                 Divider()
-                Text("輸出格式").font(.headline)
+                Text(L("輸出格式")).font(.headline)
                 Picker("Format", selection: $format) {
                     ForEach(ImageOutputFormat.allCases) { f in
-                        Text(f.rawValue).tag(f)
+                        Text(L(f.rawValue)).tag(f)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -917,7 +917,7 @@ struct PhotoBatchWorkspaceView: View {
             .allowsHitTesting(!isProcessing)
 
             ActionGradientButton(
-                title: isProcessing ? "批次轉換中 \(Int(progress * 100))%" : "開始批次處理",
+                title: isProcessing ? L("批次轉換中 %@%", "\(Int(progress * 100))") : L("開始批次處理"),
                 icon: "photo.stack.fill",
                 colors: [.yellow, .orange],
                 isBusy: isProcessing,
@@ -964,7 +964,7 @@ struct PhotoBatchWorkspaceView: View {
                 outputURLs = outs
                 let totalOutBytes = outs.reduce(0) { $0 + FormatHelper.fileSizeBytes(url: $1) }
                 let sizeStr = ByteCountFormatter.string(fromByteCount: totalOutBytes, countStyle: .file)
-                resultMessage = "成功處理 \(outs.count) 張照片（總計 \(sizeStr)）"
+                resultMessage = L("成功處理 %@ 張照片（總計 %@）", "\(outs.count)", "\(sizeStr)")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -992,8 +992,8 @@ struct PrivacyExifWorkspaceView: View {
                 PhotosPicker(selection: $selectedItem, matching: .images, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: sourceURL != nil,
-                        emptyText: "選擇照片檢視隱藏 EXIF / GPS 定位",
-                        loadedText: "已讀取照片中繼資料！點擊可更換",
+                        emptyText: L("選擇照片檢視隱藏 EXIF / GPS 定位"),
+                        loadedText: L("已讀取照片中繼資料！點擊可更換"),
                         detailText: nil,
                         accent: tool.accentColor
                     )
@@ -1012,7 +1012,7 @@ struct PrivacyExifWorkspaceView: View {
                     HStack {
                         Image(systemName: report.gpsCoordinates != nil ? "location.fill" : "shield.checkmark.fill")
                             .foregroundStyle(report.gpsCoordinates != nil ? .red : .green)
-                        Text(report.gpsCoordinates != nil ? "警告：偵測到 GPS 精確座標！" : "未偵測到 GPS 位置資訊")
+                        Text(report.gpsCoordinates != nil ? L("警告：偵測到 GPS 精確座標！") : L("未偵測到 GPS 位置資訊"))
                             .font(.headline)
                             .foregroundStyle(report.gpsCoordinates != nil ? .red : .primary)
                     }
@@ -1020,7 +1020,7 @@ struct PrivacyExifWorkspaceView: View {
                     Divider()
 
                     if report.rawSummary.isEmpty {
-                        Text("此照片無額外相機中繼資料。")
+                        Text(L("此照片無額外相機中繼資料。"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -1043,7 +1043,7 @@ struct PrivacyExifWorkspaceView: View {
             }
 
             ActionGradientButton(
-                title: "一鍵抹除所有隱私資訊",
+                title: L("一鍵抹除所有隱私資訊"),
                 icon: "eye.slash.fill",
                 colors: [.indigo, .purple],
                 isBusy: isBusy,
@@ -1076,7 +1076,7 @@ struct PrivacyExifWorkspaceView: View {
             do {
                 let cleanURL = try await Task.detached { try PrivacyExifEngine.stripMetadata(url: src) }.value
                 outputURL = cleanURL
-                resultMessage = "已徹底清除 GPS 與相機資訊！"
+                resultMessage = L("已徹底清除 GPS 與相機資訊！")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1108,8 +1108,8 @@ struct PhotoStitchWorkspaceView: View {
                 PhotosPicker(selection: $selectedItems, maxSelectionCount: 15, matching: .images, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: !imageURLs.isEmpty,
-                        emptyText: "選擇 1~15 張截圖進行拼接或加浮水印",
-                        loadedText: "已選取 \(imageURLs.count) 張圖片",
+                        emptyText: L("選擇 1~15 張截圖進行拼接或加浮水印"),
+                        loadedText: L("已選取 %@ 張圖片", "\(imageURLs.count)"),
                         detailText: nil,
                         accent: tool.accentColor
                     )
@@ -1124,28 +1124,28 @@ struct PhotoStitchWorkspaceView: View {
             .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("拼接方向").font(.headline)
+                Text(L("拼接方向")).font(.headline)
                 Picker("Direction", selection: $direction) {
                     ForEach(StitchDirection.allCases) { d in
-                        Text(d.rawValue).tag(d)
+                        Text(L(d.rawValue)).tag(d)
                     }
                 }
                 .pickerStyle(.segmented)
 
                 HStack {
-                    Text("圖片間距").font(.subheadline.bold())
+                    Text(L("圖片間距")).font(.subheadline.bold())
                     Spacer()
                     Text("\(Int(spacing)) px").font(.system(.subheadline, design: .monospaced))
                 }
                 Slider(value: $spacing, in: 0...40, step: 2).tint(.mint)
 
                 Divider()
-                Text("右下角浮水印印章 (留空則不加)").font(.headline)
-                TextField("輸入浮水印文字…", text: $watermarkText)
+                Text(L("右下角浮水印印章 (留空則不加)")).font(.headline)
+                TextField(L("輸入浮水印文字…"), text: $watermarkText)
                     .textFieldStyle(.roundedBorder)
 
                 HStack {
-                    Text("浮水印透明度").font(.subheadline.bold())
+                    Text(L("浮水印透明度")).font(.subheadline.bold())
                     Spacer()
                     Text("\(Int(watermarkOpacity * 100))%").font(.system(.subheadline, design: .monospaced))
                 }
@@ -1155,7 +1155,7 @@ struct PhotoStitchWorkspaceView: View {
             .iosGlass(cornerRadius: 22)
 
             ActionGradientButton(
-                title: "開始合成長圖",
+                title: L("開始合成長圖"),
                 icon: "rectangle.split.1x2.fill",
                 colors: [.mint, .teal],
                 isBusy: isBusy,
@@ -1198,7 +1198,7 @@ struct PhotoStitchWorkspaceView: View {
                     )
                 }.value
                 outputURL = out
-                resultMessage = "合成完成（\(FormatHelper.fileSizeString(url: out))）"
+                resultMessage = L("合成完成（%@）", "\(FormatHelper.fileSizeString(url: out))")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1228,8 +1228,8 @@ struct ImagesToPDFWorkspaceView: View {
                 PhotosPicker(selection: $selectedItems, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
                     PickerCardLabel(
                         isLoaded: !imageURLs.isEmpty,
-                        emptyText: "選擇要合併成 PDF 的文件或照片",
-                        loadedText: "已選取 \(imageURLs.count) 頁圖片",
+                        emptyText: L("選擇要合併成 PDF 的文件或照片"),
+                        loadedText: L("已選取 %@ 頁圖片", "\(imageURLs.count)"),
                         detailText: nil,
                         accent: tool.accentColor
                     )
@@ -1244,15 +1244,15 @@ struct ImagesToPDFWorkspaceView: View {
             .toolMediaPane()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("PDF 頁面版型").font(.headline)
+                Text(L("PDF 頁面版型")).font(.headline)
                 Picker("Preset", selection: $preset) {
                     ForEach(PDFPagePreset.allCases) { p in
-                        Text(p.rawValue).tag(p)
+                        Text(L(p.rawValue)).tag(p)
                     }
                 }
                 .pickerStyle(.segmented)
 
-                Toggle("文件掃描增強 (提高對比度使文字更清晰)", isOn: $scanEnhance)
+                Toggle(L("文件掃描增強 (提高對比度使文字更清晰)"), isOn: $scanEnhance)
                     .font(.subheadline.bold())
                     .tint(.red)
             }
@@ -1260,7 +1260,7 @@ struct ImagesToPDFWorkspaceView: View {
             .iosGlass(cornerRadius: 22)
 
             ActionGradientButton(
-                title: "生成 PDF 文件",
+                title: L("生成 PDF 文件"),
                 icon: "doc.richtext.fill",
                 colors: [.red, .orange],
                 isBusy: isBusy,
@@ -1299,7 +1299,7 @@ struct ImagesToPDFWorkspaceView: View {
                     try ImagesToPDFEngine.createPDF(urls: urls, preset: page, scanEnhance: enhance)
                 }.value
                 outputURL = pdf
-                resultMessage = "PDF 生成完成（共 \(urls.count) 頁，\(FormatHelper.fileSizeString(url: pdf))）"
+                resultMessage = L("PDF 生成完成（共 %@ 頁，%@）", "\(urls.count)", "\(FormatHelper.fileSizeString(url: pdf))")
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -1327,7 +1327,7 @@ struct PickerCardLabel: View {
                     .font(.system(size: 36))
                     .foregroundStyle(isLoaded ? .green : accent)
             }
-            Text(isLoading ? "讀取影片中…（大檔或 iCloud 影片需要一點時間）" : (isLoaded ? loadedText : emptyText))
+            Text(isLoading ? L("讀取影片中…（大檔或 iCloud 影片需要一點時間）") : (isLoaded ? loadedText : emptyText))
                 .font(.subheadline.bold())
                 .multilineTextAlignment(.center)
             if let detailText {
@@ -1447,7 +1447,7 @@ struct PredictedDurationPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "timer").foregroundStyle(.orange)
-                Text("預計輸出長度").font(.subheadline.bold())
+                Text(L("預計輸出長度")).font(.subheadline.bold())
                 Spacer()
                 Text(predicted.map(Self.format) ?? "--")
                     .font(.system(size: 28, weight: .black, design: .monospaced))
@@ -1457,14 +1457,14 @@ struct PredictedDurationPanel: View {
             }
 
             if let d = sourceDuration {
-                Text("原片 \(Self.format(d)) ÷ \(Int(speed))x")
+                Text(L("原片 %@ ÷ %@x", "\(Self.format(d))", "\(Int(speed))"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 TargetTimeline(predicted: predicted ?? d, targets: targets.map { $0.seconds })
                     .frame(height: 28)
 
-                Text("一鍵對準平台長度（Reels / TikTok / Shorts）")
+                Text(L("一鍵對準平台長度（Reels / TikTok / Shorts）"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
@@ -1480,7 +1480,7 @@ struct PredictedDurationPanel: View {
                                     if fits { Image(systemName: "checkmark").font(.system(size: 9, weight: .black)) }
                                     Text(t.label).font(.system(.caption, design: .monospaced)).bold()
                                 }
-                                Text(s.map { "\(Int($0))x" } ?? "太長")
+                                Text(s.map { "\(Int($0))x" } ?? L("太長"))
                                     .font(.system(size: 9, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
@@ -1494,7 +1494,7 @@ struct PredictedDurationPanel: View {
                     }
                 }
             } else {
-                Text("選擇影片後會即時計算輸出長度").font(.caption).foregroundStyle(.secondary)
+                Text(L("選擇影片後會即時計算輸出長度")).font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(12)

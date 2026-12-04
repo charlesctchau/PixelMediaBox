@@ -40,7 +40,7 @@ enum PhotoBatchEngine {
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws -> [URL] {
         guard !urls.isEmpty else {
-            throw MediaBoxError.invalidParameters("請至少選擇一張圖片")
+            throw MediaBoxError.invalidParameters(L("請至少選擇一張圖片"))
         }
 
         var outputs: [URL] = []
@@ -79,7 +79,7 @@ enum PhotoBatchEngine {
                 ]
                 CGImageDestinationAddImage(dest, cgImage, options as CFDictionary)
                 guard CGImageDestinationFinalize(dest) else {
-                    throw MediaBoxError.exportFailed("圖片儲存失敗")
+                    throw MediaBoxError.exportFailed(L("圖片儲存失敗"))
                 }
 
                 outputs.append(outURL)
@@ -93,10 +93,10 @@ enum PhotoBatchEngine {
 // MARK: - Tool 7: Privacy EXIF Inspector & Stripper Engine
 
 struct PhotoMetadataReport {
-    var dimensions: String = "未知"
-    var cameraMakeModel: String = "無相機資訊"
-    var dateTimeOriginal: String = "無拍攝時間"
-    var lensInfo: String = "無鏡頭資訊"
+    var dimensions: String = L("未知")
+    var cameraMakeModel: String = L("無相機資訊")
+    var dateTimeOriginal: String = L("無拍攝時間")
+    var lensInfo: String = L("無鏡頭資訊")
     var gpsCoordinates: String?
     var hasSensitiveMetadata: Bool = false
     var rawSummary: [(String, String)] = []
@@ -113,7 +113,7 @@ enum PrivacyExifEngine {
         if let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int {
             report.dimensions = "\(w) × \(h) px"
-            report.rawSummary.append(("解析度", report.dimensions))
+            report.rawSummary.append((L("解析度"), report.dimensions))
         }
 
         if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
@@ -123,10 +123,10 @@ enum PrivacyExifEngine {
             if !combined.isEmpty {
                 report.cameraMakeModel = combined
                 report.hasSensitiveMetadata = true
-                report.rawSummary.append(("裝置型號", combined))
+                report.rawSummary.append((L("裝置型號"), combined))
             }
             if let software = tiff[kCGImagePropertyTIFFSoftware] as? String, !software.isEmpty {
-                report.rawSummary.append(("系統/軟體", software))
+                report.rawSummary.append((L("系統/軟體"), software))
             }
         }
 
@@ -134,17 +134,17 @@ enum PrivacyExifEngine {
             if let dt = exif[kCGImagePropertyExifDateTimeOriginal] as? String {
                 report.dateTimeOriginal = dt
                 report.hasSensitiveMetadata = true
-                report.rawSummary.append(("拍攝時間", dt))
+                report.rawSummary.append((L("拍攝時間"), dt))
             }
             if let lens = exif[kCGImagePropertyExifLensModel] as? String {
                 report.lensInfo = lens
-                report.rawSummary.append(("鏡頭規格", lens))
+                report.rawSummary.append((L("鏡頭規格"), lens))
             }
             if let iso = (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first {
                 report.rawSummary.append(("ISO", "\(iso)"))
             }
             if let fNum = exif[kCGImagePropertyExifFNumber] as? Double {
-                report.rawSummary.append(("光圈", String(format: "f/%.1f", fNum)))
+                report.rawSummary.append((L("光圈"), String(format: "f/%.1f", fNum)))
             }
         }
 
@@ -156,7 +156,7 @@ enum PrivacyExifEngine {
             let coord = String(format: "%.5f° %@, %.5f° %@", lat, latRef, lon, lonRef)
             report.gpsCoordinates = coord
             report.hasSensitiveMetadata = true
-            report.rawSummary.insert(("GPS 精確定位", coord), at: 0)
+            report.rawSummary.insert((L("GPS 精確定位"), coord), at: 0)
         }
 
         return report
@@ -176,7 +176,7 @@ enum PrivacyExifEngine {
         }
 
         guard let jpegData = cleanImage.jpegData(compressionQuality: 0.95) else {
-            throw MediaBoxError.exportFailed("無中繼資料影像編碼失敗")
+            throw MediaBoxError.exportFailed(L("無中繼資料影像編碼失敗"))
         }
 
         let outURL = FileManager.default.temporaryDirectory
@@ -204,7 +204,7 @@ enum PhotoStitchWatermarkEngine {
     ) throws -> URL {
         let images = urls.compactMap { UIImage(contentsOfFile: $0.path) }
         guard !images.isEmpty else {
-            throw MediaBoxError.invalidParameters("請至少選擇一張圖片")
+            throw MediaBoxError.invalidParameters(L("請至少選擇一張圖片"))
         }
 
         let canvasSize: CGSize
@@ -276,7 +276,7 @@ enum PhotoStitchWatermarkEngine {
         }
 
         guard let jpegData = stitched.jpegData(compressionQuality: 0.92) else {
-            throw MediaBoxError.exportFailed("長圖合成失敗")
+            throw MediaBoxError.exportFailed(L("長圖合成失敗"))
         }
 
         let outURL = FileManager.default.temporaryDirectory
@@ -302,7 +302,7 @@ enum ImagesToPDFEngine {
     ) throws -> URL {
         let images = urls.compactMap { UIImage(contentsOfFile: $0.path) }
         guard !images.isEmpty else {
-            throw MediaBoxError.invalidParameters("請至少選擇一張圖片")
+            throw MediaBoxError.invalidParameters(L("請至少選擇一張圖片"))
         }
 
         let pdfData = NSMutableData()
