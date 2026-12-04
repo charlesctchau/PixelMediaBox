@@ -62,7 +62,7 @@ for f in swift_files:
 
 for f in resource_files:
     pbx.append(f"\t\t{bfiles[f]} /* {f} in Resources */ = {{isa = PBXBuildFile; fileRef = {frefs[f]}; }};")
-    pbx.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = {"folder" if f.endswith(".lproj") else "text.xml"}; path = {f}; sourceTree = \"<group>\"; }};")
+    pbx.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = {'folder' if f.endswith('.lproj') else 'text.xml'}; path = {f}; sourceTree = \"<group>\"; }};")
 
 res_files = [bfiles[f] for f in resource_files]
 if has_assets:
