@@ -29,6 +29,7 @@ struct ResultReviewCard: View {
     let outputs: [URL]
     var onDiscard: (() -> Void)?
 
+    @EnvironmentObject private var session: WorkspaceSession
     @State private var saved = false
     @State private var saving = false
     @State private var saveError: String?
@@ -77,8 +78,13 @@ struct ResultReviewCard: View {
         }
         .padding(14)
         .iosGlass(cornerRadius: 20, tint: .green)
-        .sheet(isPresented: $showShare, onDismiss: { successToken += 1 }) {
-            ShareSheet(items: outputs)
+        .sheet(isPresented: $showShare) {
+            ShareSheet(items: outputs) { completed in
+                if completed {
+                    session.markResultHandled()
+                    successToken += 1
+                }
+            }
         }
         .confirmationDialog(L("捨棄這個結果？尚未儲存的檔案會被刪除。"), isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(L("捨棄"), role: .destructive) { discard() }
@@ -86,9 +92,24 @@ struct ResultReviewCard: View {
         }
         .trackSuccess(successToken)
         .preference(key: ResultShownKey.self, value: outputs.first)
-        .onChange(of: outputs) { _, _ in
+        .onAppear {
+            session.registerResult(outputs: outputs, canSaveToPhotos: kind.canSaveToPhotos) {
+                discard()
+            }
+        }
+        .onDisappear {
+            session.clearResult()
+        }
+        .onChange(of: outputs) { _, newOutputs in
             saved = false
             saveError = nil
+            guard let first = newOutputs.first else {
+                session.clearResult()
+                return
+            }
+            session.registerResult(outputs: newOutputs, canSaveToPhotos: OutputKind(first).canSaveToPhotos) {
+                discard()
+            }
         }
     }
 
@@ -103,6 +124,7 @@ struct ResultReviewCard: View {
                     try await PhotoLibrarySaver.saveImageFiles(outputs)
                 }
                 saved = true
+                session.markResultHandled()
                 successToken += 1
             } catch {
                 saveError = error.localizedDescription
@@ -113,6 +135,7 @@ struct ResultReviewCard: View {
 
     private func discard() {
         for u in outputs { try? FileManager.default.removeItem(at: u) }
+        session.clearResult()
         onDiscard?()
     }
 
@@ -136,36 +159,72 @@ struct ResultPreviewView: View {
     let outputs: [URL]
     let kind: OutputKind
 
+    @State private var fullScreenItem: FullScreenPreviewItem?
+
     var body: some View {
-        Group {
-            switch kind {
-            case .gif:
-                AnimatedGIFView(url: outputs[0])
-                    .frame(height: 240)
-            case .image:
-                if outputs.count == 1 {
-                    ZoomableImage(url: outputs[0]).frame(height: 300)
-                } else {
-                    TabView {
-                        ForEach(outputs, id: \.self) { u in
-                            ZoomableImage(url: u)
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                switch kind {
+                case .gif:
+                    AnimatedGIFView(url: outputs[0])
+                        .frame(height: 240)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            fullScreenItem = .gif(outputs[0])
                         }
+                case .image:
+                    if outputs.count == 1 {
+                        ZoomableImage(url: outputs[0])
+                            .frame(height: 300)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                fullScreenItem = .images(outputs, startIndex: 0)
+                            }
+                    } else {
+                        TabView {
+                            ForEach(outputs.indices, id: \.self) { idx in
+                                ZoomableImage(url: outputs[idx])
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        fullScreenItem = .images(outputs, startIndex: idx)
+                                    }
+                            }
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .always))
+                        .frame(height: 300)
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .always))
-                    .frame(height: 300)
+                case .pdf:
+                    PDFPreview(url: outputs[0])
+                        .allowsHitTesting(false)
+                        .frame(height: 360)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            fullScreenItem = .pdf(outputs[0])
+                        }
+                case .audio:
+                    VideoPlayer(player: AVPlayer(url: outputs[0]))
+                        .frame(height: 64)
+                case .video, .other:
+                    EmptyView()
                 }
-            case .pdf:
-                PDFPreview(url: outputs[0]).frame(height: 360)
-            case .audio:
-                VideoPlayer(player: AVPlayer(url: outputs[0]))
-                    .frame(height: 64)
-            case .video, .other:
-                EmptyView()
+            }
+
+            if kind == .gif || kind == .image || kind == .pdf {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.caption.bold())
+                    .foregroundStyle(.white)
+                    .padding(7)
+                    .background(Color.black.opacity(0.45), in: Circle())
+                    .padding(8)
+                    .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity)
         .background(Color.black.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fullScreenCover(item: $fullScreenItem) { item in
+            FullScreenPreviewSheet(item: item)
+        }
     }
 }
 

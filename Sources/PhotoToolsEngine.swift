@@ -45,6 +45,10 @@ enum PhotoBatchEngine {
 
         var outputs: [URL] = []
         for (index, url) in urls.enumerated() {
+            if Task.isCancelled {
+                for u in outputs { try? FileManager.default.removeItem(at: u) }
+                throw CancellationError()
+            }
             try autoreleasepool {
                 guard let img = UIImage(contentsOfFile: url.path) else {
                     throw MediaBoxError.imageLoadFailed
