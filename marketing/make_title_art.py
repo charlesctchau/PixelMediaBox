@@ -607,6 +607,180 @@ def compose_banner(
     return flat
 
 
+def compose_search_banner(
+    mascot_src: Image.Image,
+    home_shot: Image.Image,
+    speed_shot: Image.Image,
+    lang: str,
+    width: int,
+    height: int,
+    debug_safe_zone: bool = False,
+) -> Image.Image:
+    """Vertically stacked Search-results variant for 3840x2560 and 1920x1280.
+
+    Everything sits inside the centered 55% width x 75% height safe zone,
+    and nothing is closer than 22% of width to the left or right edge.
+    """
+    canvas = build_pastel_mesh_background(width, height)
+
+    safe_w = int(round(width * 0.55))
+    safe_h = int(round(height * 0.75))
+    safe_x0 = (width - safe_w) // 2
+    safe_y0 = (height - safe_h) // 2
+    safe_x1 = safe_x0 + safe_w
+    safe_y1 = safe_y0 + safe_h
+
+    # Enforce >= 22% margin from left/right edges (plus a little breathing room inside 55%).
+    min_x = int(round(width * 0.22))
+    max_x = int(round(width * 0.78))
+    content_x0 = max(min_x, safe_x0 + int(round(safe_w * 0.025)))
+    content_x1 = min(max_x, safe_x1 - int(round(safe_w * 0.025)))
+    content_w = content_x1 - content_x0
+    cx = width // 2
+
+    # 1. Top: two tilted, overlapped phones (~45% of image height), centered horizontally.
+    phone_h = int(round(height * 0.44))
+    while True:
+        back_h = int(round(phone_h * 0.93))
+        front_rgba, front_bbox = render_tilted_phone_with_shadow(home_shot, phone_h, tilt_deg=-6.0)
+        back_rgba, back_bbox = render_tilted_phone_with_shadow(speed_shot, back_h, tilt_deg=4.0)
+
+        front_bw = front_bbox[2] - front_bbox[0]
+        front_bh = front_bbox[3] - front_bbox[1]
+        back_bw = back_bbox[2] - back_bbox[0]
+        back_bh = back_bbox[3] - back_bbox[1]
+
+        dx = int(round(front_bw * 0.58))
+        dy = -int(round(phone_h * 0.03))
+
+        cluster_left = 0
+        cluster_right = max(front_bw, dx + back_bw)
+        cluster_top = min(0, dy)
+        cluster_bottom = max(front_bh, dy + back_bh)
+        cluster_w = cluster_right - cluster_left
+        cluster_h = cluster_bottom - cluster_top
+
+        if cluster_w <= int(content_w * 0.94) and cluster_h <= int(height * 0.47):
+            break
+        phone_h = int(phone_h * 0.94)
+
+    # 2. Below phones: small mascot + "B2nd PixelBox" on ONE horizontal line, centered.
+    draw = ImageDraw.Draw(canvas)
+    title_prefix = "B2nd "
+    title_suffix = "PixelBox"
+    title_full = title_prefix + title_suffix
+
+    mascot_target_h = int(round(height * 0.072))
+    mascot_rgba, mascot_pad = build_mascot_with_glow(mascot_src, mascot_target_h)
+    mascot_w = mascot_rgba.width - 2 * mascot_pad
+    mascot_h = mascot_rgba.height - 2 * mascot_pad
+    mascot_gap = max(14, int(round(mascot_w * 0.30)))
+
+    title_max_w = max(100, int(content_w * 0.96) - mascot_w - mascot_gap)
+    title_start = int(round(height * 0.068))
+    title_font, title_w, title_h = fit_font_size(
+        draw, title_full, load_title_font, title_start, title_max_w
+    )
+    title_row_w = mascot_w + mascot_gap + title_w
+    title_row_h = max(mascot_h, title_h)
+
+    # 3. Tagline below, centered
+    tagline = TAGLINES[lang]
+    tag_start = int(round(height * 0.028))
+    tagline_font, tagline_w, tagline_h = fit_font_size(
+        draw, tagline, lambda s: load_body_font(lang, s, semibold=False), tag_start, int(content_w * 0.96)
+    )
+
+    # 4. 3 Glass pills at the bottom, centered on one row
+    pill_texts = PILLS[lang]
+    pill_font_size = max(12, int(round(height * 0.021)))
+    pill_gap = max(10, int(round(content_w * 0.02)))
+    while True:
+        pfont = load_body_font(lang, pill_font_size, semibold=True)
+        pad_x = max(10, int(round(pill_font_size * 0.85)))
+        pad_y = max(6, int(round(pill_font_size * 0.42)))
+        built_pills = [build_glass_pill(t, pfont, pad_x, pad_y) for t in pill_texts]
+        total_pills_w = sum(img.width - 2 * sp for img, sp in built_pills) + pill_gap * (len(built_pills) - 1)
+        if total_pills_w <= int(content_w * 0.98) or pill_font_size <= 12:
+            break
+        pill_font_size = max(12, int(pill_font_size * 0.92))
+    pills_h = built_pills[0][0].height - 2 * built_pills[0][1]
+
+    # Compute full vertical stack centered inside safe_y0..safe_y1
+    gap_phones_title = int(round(height * 0.036))
+    gap_title_tagline = int(round(height * 0.022))
+    gap_tagline_pills = int(round(height * 0.028))
+    stack_h = cluster_h + gap_phones_title + title_row_h + gap_title_tagline + tagline_h + gap_tagline_pills + pills_h
+    stack_y = safe_y0 + (safe_h - stack_h) // 2
+
+    # Strict bounds assertions: >= 22% from left/right and inside 75% vertical safe zone.
+    max_row_w = max(cluster_w, title_row_w, tagline_w, total_pills_w)
+    assert cx - max_row_w // 2 >= min_x, f"Search variant overflows 22% left bound: {cx - max_row_w // 2} < {min_x}"
+    assert cx + (max_row_w + 1) // 2 <= max_x, f"Search variant overflows 78% right bound: {cx + max_row_w // 2} > {max_x}"
+    assert stack_y >= safe_y0 and stack_y + stack_h <= safe_y1, (
+        f"Search variant overflows 75% vertical safe zone: {stack_y}..{stack_y + stack_h} vs {safe_y0}..{safe_y1}"
+    )
+
+    # Paste phones centered at top
+    cluster_x = cx - cluster_w // 2
+    cluster_y = stack_y
+    back_body_x = cluster_x + dx - cluster_left
+    back_body_y = cluster_y + dy - cluster_top
+    canvas.alpha_composite(back_rgba, dest=(back_body_x - back_bbox[0], back_body_y - back_bbox[1]))
+
+    front_body_x = cluster_x - cluster_left
+    front_body_y = cluster_y - cluster_top
+    canvas.alpha_composite(front_rgba, dest=(front_body_x - front_bbox[0], front_body_y - front_bbox[1]))
+
+    # Paste mascot + "B2nd PixelBox" on one line, vertically centered with each other
+    row_x = cx - title_row_w // 2
+    row_y = cluster_y + cluster_h + gap_phones_title
+    mascot_y = row_y + (title_row_h - mascot_h) // 2
+    canvas.alpha_composite(mascot_rgba, dest=(row_x - mascot_pad, mascot_y - mascot_pad))
+
+    draw = ImageDraw.Draw(canvas)
+    title_x = row_x + mascot_w + mascot_gap
+    title_y = row_y + (title_row_h - title_h) // 2
+    _, _, title_left, title_top = measure_text(draw, title_full, title_font)
+    title_baseline_x = title_x - title_left
+    title_baseline_y = title_y - title_top
+
+    draw.text((title_baseline_x, title_baseline_y), title_prefix, font=title_font, fill=(30, 35, 64, 255))
+    prefix_advance = int(round(draw.textlength(title_prefix, font=title_font)))
+    grad_img, gleft, gtop = render_gradient_text(
+        title_suffix, title_font, left_rgb=(255, 184, 0), right_rgb=(255, 102, 0)
+    )
+    canvas.alpha_composite(grad_img, dest=(title_baseline_x + prefix_advance + gleft, title_baseline_y + gtop))
+
+    # Draw tagline centered
+    draw = ImageDraw.Draw(canvas)
+    tagline_y = row_y + title_row_h + gap_title_tagline
+    _, _, tag_left, tag_top = measure_text(draw, tagline, tagline_font)
+    draw.text((cx - tagline_w // 2 - tag_left, tagline_y - tag_top), tagline, font=tagline_font, fill=(74, 79, 106, 255))
+
+    # Paste 3 glass pills centered
+    pills_y = tagline_y + tagline_h + gap_tagline_pills
+    px_cursor = cx - total_pills_w // 2
+    for pill_img, sp in built_pills:
+        canvas.alpha_composite(pill_img, dest=(px_cursor - sp, pills_y - sp))
+        px_cursor += (pill_img.width - 2 * sp) + pill_gap
+
+    if debug_safe_zone:
+        draw = ImageDraw.Draw(canvas)
+        border = max(4, int(round(min(width, height) * 0.003)))
+        draw.rectangle((safe_x0, safe_y0, safe_x1, safe_y1), outline=(230, 40, 120, 255), width=border)
+        label_font = load_body_font("en", max(20, int(round(height * 0.022))), semibold=True)
+        label = f"SEARCH SAFE ZONE 55% x 75% ({safe_w}x{safe_h})"
+        lw, lh, _, lt = measure_text(draw, label, label_font)
+        pad = 10
+        draw.rectangle((safe_x0, safe_y0, safe_x0 + lw + 2 * pad, safe_y0 + lh + 2 * pad), fill=(230, 40, 120, 235))
+        draw.text((safe_x0 + pad, safe_y0 + pad - lt), label, font=label_font, fill=(255, 255, 255, 255))
+
+    flat = Image.new("RGB", (width, height), (235, 221, 255))
+    flat.paste(canvas, (0, 0), canvas.getchannel("A"))
+    return flat
+
+
 def verify_with_sips(expected: list[tuple[Path, int, int]]) -> None:
     """Verify every generated file with `sips` and fail loudly if dimensions or alpha fail."""
     print("\n--- sips Verification Table ---")
@@ -673,19 +847,35 @@ def main() -> None:
         for w, h in SIZES:
             img = compose_banner(mascot_src, home_shot, speed_shot, lang, w, h, debug_safe_zone=False)
 
-            png_path = out_dir / f"{lang}_{w}x{h}.png"
+            png_path = out_dir / f"{lang}_product_{w}x{h}.png"
             img.save(png_path, format="PNG", optimize=True)
             expected_files.append((png_path, w, h))
 
-            jpg_path = out_dir / f"{lang}_{w}x{h}.jpg"
+            jpg_path = out_dir / f"{lang}_product_{w}x{h}.jpg"
             img.save(jpg_path, format="JPEG", quality=95, subsampling=0)
             expected_files.append((jpg_path, w, h))
 
             if (w, h) in ((5244, 2950), (3840, 2560), (3840, 1646)):
                 dbg_img = compose_banner(mascot_src, home_shot, speed_shot, lang, w, h, debug_safe_zone=True)
-                dbg_path = DEBUG_DIR / f"{lang}_{w}x{h}_debug_safezone.png"
+                dbg_path = DEBUG_DIR / f"{lang}_product_{w}x{h}_debug_safezone.png"
                 dbg_img.save(dbg_path, format="PNG", optimize=True)
                 expected_files.append((dbg_path, w, h))
+
+        for w, h in ((3840, 2560), (1920, 1280)):
+            s_img = compose_search_banner(mascot_src, home_shot, speed_shot, lang, w, h, debug_safe_zone=False)
+
+            s_png = out_dir / f"{lang}_search_{w}x{h}.png"
+            s_img.save(s_png, format="PNG", optimize=True)
+            expected_files.append((s_png, w, h))
+
+            s_jpg = out_dir / f"{lang}_search_{w}x{h}.jpg"
+            s_img.save(s_jpg, format="JPEG", quality=95, subsampling=0)
+            expected_files.append((s_jpg, w, h))
+
+            s_dbg = compose_search_banner(mascot_src, home_shot, speed_shot, lang, w, h, debug_safe_zone=True)
+            s_dbg_path = DEBUG_DIR / f"{lang}_search_{w}x{h}_debug_safezone.png"
+            s_dbg.save(s_dbg_path, format="PNG", optimize=True)
+            expected_files.append((s_dbg_path, w, h))
 
     verify_with_sips(expected_files)
 
