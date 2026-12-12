@@ -389,21 +389,38 @@ def compose_banner(
 ) -> Image.Image:
     canvas = build_pastel_mesh_background(width, height)
 
-    # Safe zone: centered 60% width x centered 70% height
-    safe_w = int(round(width * SAFE_WIDTH_FRAC))
-    safe_h = int(round(height * SAFE_HEIGHT_FRAC))
+    # 3840x1646 is the wide search results banner (60% x 70% safe zone);
+    # 5244x2950, 3840x2560, and 1920x1280 use a tighter 50% x 70% safe zone
+    # with all content strictly inside 26%..74% width so iPhone product page
+    # cropping (~55% centered width) never clips the mascot, text, or phones.
+    is_wide_search = (width, height) == (3840, 1646)
+    safe_w_frac = SAFE_WIDTH_FRAC if is_wide_search else 0.50
+    safe_h_frac = SAFE_HEIGHT_FRAC
+
+    safe_w = int(round(width * safe_w_frac))
+    safe_h = int(round(height * safe_h_frac))
     safe_x0 = (width - safe_w) // 2
     safe_y0 = (height - safe_h) // 2
     safe_x1 = safe_x0 + safe_w
     safe_y1 = safe_y0 + safe_h
 
-    # --- Right block: TWO tilted, slightly overlapped phones inside the safe zone ---
-    # Compute phone height so both tilted phones stay strictly inside safe_h and right <= 44% of safe_w.
-    aspect_ratio = width / height
-    max_cluster_w = int(round(safe_w * (0.42 if aspect_ratio > 2.0 else 0.45)))
-    phone_h = int(round(safe_h * 0.80))
+    if is_wide_search:
+        content_x0 = safe_x0 + int(round(safe_w * 0.015))
+        content_x1 = safe_x1 - int(round(safe_w * 0.015))
+    else:
+        # Strict 26%..74% horizontal margin inside the 50% safe zone (25%..75%).
+        content_x0 = int(round(width * 0.26))
+        content_x1 = int(round(width * 0.74))
 
-    # Iteratively shrink phone_h if the combined tilted cluster exceeds safe_h or max_cluster_w.
+    content_w = content_x1 - content_x0
+    vert_margin = int(round(safe_h * (0.03 if is_wide_search else 0.07)))
+    avail_h = safe_h - 2 * vert_margin
+
+    # --- Right block: TWO tilted, slightly overlapped phones ---
+    # Compact product-page layouts scale ~30% smaller than the wide search banner.
+    max_cluster_w = int(round(content_w * (0.42 if is_wide_search else 0.41)))
+    phone_h = int(round(avail_h * (0.82 if is_wide_search else 0.66)))
+
     while True:
         back_h = int(round(phone_h * 0.93))
         front_rgba, front_bbox = render_tilted_phone_with_shadow(home_shot, phone_h, tilt_deg=-6.0)
@@ -414,7 +431,6 @@ def compose_banner(
         back_bw = back_bbox[2] - back_bbox[0]
         back_bh = back_bbox[3] - back_bbox[1]
 
-        # Back phone sits to the right and slightly higher; front phone overlaps ~42% horizontally.
         dx = int(round(front_bw * 0.56))
         dy = -int(round(phone_h * 0.04))
 
@@ -425,13 +441,64 @@ def compose_banner(
         cluster_w = cluster_right - cluster_left
         cluster_h = cluster_bottom - cluster_top
 
-        if cluster_w <= max_cluster_w and cluster_h <= int(safe_h * 0.94):
+        if cluster_w <= max_cluster_w and cluster_h <= avail_h:
             break
         phone_h = int(phone_h * 0.93)
 
-    right_margin = int(round(safe_w * 0.015))
-    cluster_x = safe_x1 - right_margin - cluster_w
+    column_gap = int(round(content_w * (0.045 if is_wide_search else 0.05)))
+    left_w = max(120, content_w - cluster_w - column_gap)
+
+    # --- Left block: Mascot + "B2nd PixelBox" + Tagline + 3 Glass Pills ---
+    mascot_target_h = int(round(avail_h * (0.24 if is_wide_search else 0.175)))
+    mascot_rgba, mascot_pad = build_mascot_with_glow(mascot_src, mascot_target_h)
+    mascot_w = mascot_rgba.width - 2 * mascot_pad
+    mascot_h = mascot_rgba.height - 2 * mascot_pad
+
+    draw = ImageDraw.Draw(canvas)
+
+    title_prefix = "B2nd "
+    title_suffix = "PixelBox"
+    title_full = title_prefix + title_suffix
+    title_start = int(round(avail_h * (0.145 if is_wide_search else 0.10)))
+    title_font, title_w, title_h = fit_font_size(
+        draw, title_full, load_title_font, title_start, int(left_w * 0.98)
+    )
+
+    tagline = TAGLINES[lang]
+    tag_start = int(round(avail_h * (0.056 if is_wide_search else 0.039)))
+    tagline_font, tagline_w, tagline_h = fit_font_size(
+        draw, tagline, lambda s: load_body_font(lang, s, semibold=False), tag_start, int(left_w * 0.98)
+    )
+
+    pill_texts = PILLS[lang]
+    pill_font_size = max(12, int(round(avail_h * (0.038 if is_wide_search else 0.027))))
+    pill_gap = max(8, int(round(left_w * 0.022)))
+    while True:
+        pfont = load_body_font(lang, pill_font_size, semibold=True)
+        pad_x = max(10, int(round(pill_font_size * 0.80)))
+        pad_y = max(6, int(round(pill_font_size * 0.40)))
+        built_pills = [build_glass_pill(t, pfont, pad_x, pad_y) for t in pill_texts]
+        total_pills_w = sum(img.width - 2 * sp for img, sp in built_pills) + pill_gap * (len(built_pills) - 1)
+        if total_pills_w <= int(left_w * 0.99) or pill_font_size <= 12:
+            break
+        pill_font_size = max(12, int(pill_font_size * 0.92))
+    pills_h = built_pills[0][0].height - 2 * built_pills[0][1]
+
+    # Measure actual left block width so the entire (left + gap + phones) group centers cleanly
+    actual_left_w = max(mascot_w, title_w, tagline_w, total_pills_w)
+    group_w = actual_left_w + column_gap + cluster_w
+    group_x = content_x0 + max(0, (content_w - group_w) // 2)
+
+    left_x = group_x
+    cluster_x = left_x + actual_left_w + column_gap
     cluster_y = safe_y0 + (safe_h - cluster_h) // 2
+
+    if not is_wide_search:
+        # Assert strict 26%..74% bounds on product-page sizes.
+        assert left_x >= content_x0, f"left block overflows 26% bound: {left_x} < {content_x0}"
+        assert cluster_x + cluster_w <= content_x1, (
+            f"phone cluster overflows 74% bound: {cluster_x + cluster_w} > {content_x1}"
+        )
 
     # Paste back phone (speed tool, +4 deg) first, then front phone (home screen, -6 deg).
     back_body_x = cluster_x + dx - cluster_left
@@ -442,101 +509,72 @@ def compose_banner(
     front_body_y = cluster_y - cluster_top
     canvas.alpha_composite(front_rgba, dest=(front_body_x - front_bbox[0], front_body_y - front_bbox[1]))
 
-    # --- Left block: Mascot + "B2nd PixelBox" + Tagline + 3 Glass Pills ---
-    left_margin = int(round(safe_w * 0.015))
-    column_gap = int(round(safe_w * 0.045))
-    left_x = safe_x0 + left_margin
-    left_w = max(120, cluster_x - column_gap - left_x)
-
-    # 1. Pixel banana mascot with soft white glow/shadow
-    mascot_target_h = int(round(safe_h * 0.24))
-    mascot_rgba, mascot_pad = build_mascot_with_glow(mascot_src, mascot_target_h)
-    mascot_h = mascot_rgba.height - 2 * mascot_pad
-
-    draw = ImageDraw.Draw(canvas)
-
-    # 2. Title: "B2nd " (#1E2340) + "PixelBox" (yellow -> orange gradient) in SF Pro Rounded Heavy
-    title_prefix = "B2nd "
-    title_suffix = "PixelBox"
-    title_full = title_prefix + title_suffix
-    title_start = int(round(safe_h * 0.145))
-    title_font, title_w, title_h = fit_font_size(
-        draw, title_full, load_title_font, title_start, int(left_w * 0.98)
-    )
-
-    # 3. Tagline in #4A4F6A
-    tagline = TAGLINES[lang]
-    tag_start = int(round(safe_h * 0.056))
-    tagline_font, _, tagline_h = fit_font_size(
-        draw, tagline, lambda s: load_body_font(lang, s, semibold=False), tag_start, int(left_w * 0.98)
-    )
-
-    # 4. 3 Glass pills on one clean row strictly inside left_w
-    pill_texts = PILLS[lang]
-    pill_font_size = max(14, int(round(safe_h * 0.038)))
-    pill_gap = max(10, int(round(left_w * 0.022)))
-    while True:
-        pfont = load_body_font(lang, pill_font_size, semibold=True)
-        pad_x = max(12, int(round(pill_font_size * 0.85)))
-        pad_y = max(7, int(round(pill_font_size * 0.42)))
-        built_pills = [build_glass_pill(t, pfont, pad_x, pad_y) for t in pill_texts]
-        total_pills_w = sum(img.width - 2 * sp for img, sp in built_pills) + pill_gap * (len(built_pills) - 1)
-        if total_pills_w <= int(left_w * 0.99) or pill_font_size <= 14:
-            break
-        pill_font_size = max(14, int(pill_font_size * 0.92))
-    pills_h = built_pills[0][0].height - 2 * built_pills[0][1]
-
-    # Vertical stack centered inside safe zone
-    gap_mascot_title = int(round(safe_h * 0.045))
-    gap_title_tagline = int(round(safe_h * 0.036))
-    gap_tagline_pills = int(round(safe_h * 0.052))
+    # Vertical stack for left block, centered inside safe_h
+    gap_mascot_title = int(round(avail_h * (0.045 if is_wide_search else 0.036)))
+    gap_title_tagline = int(round(avail_h * (0.036 if is_wide_search else 0.028)))
+    gap_tagline_pills = int(round(avail_h * (0.052 if is_wide_search else 0.040)))
 
     stack_h = mascot_h + gap_mascot_title + title_h + gap_title_tagline + tagline_h + gap_tagline_pills + pills_h
     stack_y = safe_y0 + (safe_h - stack_h) // 2
 
-    # Paste mascot
-    canvas.alpha_composite(mascot_rgba, dest=(left_x - mascot_pad, stack_y - mascot_pad))
+    # On compact product-page sizes, center-align mascot, title, tagline, and pills on the text block;
+    # on wide 3840x1646, keep mascot centered above the title block as well or left-aligned cleanly.
+    if is_wide_search:
+        mascot_x = left_x
+        title_x = left_x
+        tagline_x = left_x
+        pills_start_x = left_x
+    else:
+        block_cx = left_x + actual_left_w // 2
+        mascot_x = block_cx - mascot_w // 2
+        title_x = block_cx - title_w // 2
+        tagline_x = block_cx - tagline_w // 2
+        pills_start_x = block_cx - total_pills_w // 2
+
+    # Paste mascot above title
+    canvas.alpha_composite(mascot_rgba, dest=(mascot_x - mascot_pad, stack_y - mascot_pad))
 
     # Draw title
     draw = ImageDraw.Draw(canvas)
     title_y = stack_y + mascot_h + gap_mascot_title
-    _, _, _, title_top = measure_text(draw, title_full, title_font)
+    _, _, title_left, title_top = measure_text(draw, title_full, title_font)
+    title_baseline_x = title_x - title_left
     title_baseline_y = title_y - title_top
 
-    # "B2nd " in dark navy #1E2340
-    draw.text((left_x, title_baseline_y), title_prefix, font=title_font, fill=(30, 35, 64, 255))
+    draw.text((title_baseline_x, title_baseline_y), title_prefix, font=title_font, fill=(30, 35, 64, 255))
 
-    # "PixelBox" in yellow (#FFB800) to orange (#FF6A00) gradient
     prefix_advance = int(round(draw.textlength(title_prefix, font=title_font)))
     grad_img, gleft, gtop = render_gradient_text(
         title_suffix, title_font, left_rgb=(255, 184, 0), right_rgb=(255, 102, 0)
     )
-    canvas.alpha_composite(grad_img, dest=(left_x + prefix_advance + gleft, title_baseline_y + gtop))
+    canvas.alpha_composite(grad_img, dest=(title_baseline_x + prefix_advance + gleft, title_baseline_y + gtop))
 
     # Draw tagline in #4A4F6A
     draw = ImageDraw.Draw(canvas)
     tagline_y = title_y + title_h + gap_title_tagline
-    _, _, _, tag_top = measure_text(draw, tagline, tagline_font)
-    draw.text((left_x, tagline_y - tag_top), tagline, font=tagline_font, fill=(74, 79, 106, 255))
+    _, _, tag_left, tag_top = measure_text(draw, tagline, tagline_font)
+    draw.text((tagline_x - tag_left, tagline_y - tag_top), tagline, font=tagline_font, fill=(74, 79, 106, 255))
 
     # Paste 3 glass pills
     pills_y = tagline_y + tagline_h + gap_tagline_pills
-    px_cursor = left_x
+    px_cursor = pills_start_x
     for pill_img, sp in built_pills:
         canvas.alpha_composite(pill_img, dest=(px_cursor - sp, pills_y - sp))
         px_cursor += (pill_img.width - 2 * sp) + pill_gap
 
-    # Optional safe-zone debug rectangle
+    # Optional safe-zone debug overlays
     if debug_safe_zone:
         draw = ImageDraw.Draw(canvas)
         border = max(4, int(round(min(width, height) * 0.003)))
+        pct_w = int(round(safe_w_frac * 100))
+        pct_h = int(round(safe_h_frac * 100))
         draw.rectangle(
             (safe_x0, safe_y0, safe_x1, safe_y1),
             outline=(230, 40, 120, 255),
             width=border,
         )
         label_font = load_body_font("en", max(20, int(round(height * 0.022))), semibold=True)
-        label = f"SAFE ZONE 60% x 70% ({safe_w}x{safe_h})"
+        label = f"SAFE ZONE {pct_w}% x {pct_h}% ({safe_w}x{safe_h})"
         lw, lh, _, lt = measure_text(draw, label, label_font)
         pad = 10
         draw.rectangle(
@@ -544,6 +582,24 @@ def compose_banner(
             fill=(230, 40, 120, 235),
         )
         draw.text((safe_x0 + pad, safe_y0 + pad - lt), label, font=label_font, fill=(255, 255, 255, 255))
+
+        # On wide 3840x1646, also overlay the inner 50% width guide for checking tight crops.
+        if is_wide_search:
+            w50 = int(round(width * 0.50))
+            x50_0 = (width - w50) // 2
+            x50_1 = x50_0 + w50
+            draw.rectangle(
+                (x50_0, safe_y0, x50_1, safe_y1),
+                outline=(0, 140, 255, 255),
+                width=border,
+            )
+            l50 = f"50% CHECK ({w50}x{safe_h})"
+            lw2, lh2, _, lt2 = measure_text(draw, l50, label_font)
+            draw.rectangle(
+                (x50_1 - lw2 - 2 * pad, safe_y0, x50_1, safe_y0 + lh2 + 2 * pad),
+                fill=(0, 140, 255, 235),
+            )
+            draw.text((x50_1 - lw2 - pad, safe_y0 + pad - lt2), l50, font=label_font, fill=(255, 255, 255, 255))
 
     # Flatten onto opaque RGB (no alpha channel)
     flat = Image.new("RGB", (width, height), (235, 221, 255))
@@ -625,7 +681,7 @@ def main() -> None:
             img.save(jpg_path, format="JPEG", quality=95, subsampling=0)
             expected_files.append((jpg_path, w, h))
 
-            if (w, h) == (3840, 1646):
+            if (w, h) in ((5244, 2950), (3840, 2560), (3840, 1646)):
                 dbg_img = compose_banner(mascot_src, home_shot, speed_shot, lang, w, h, debug_safe_zone=True)
                 dbg_path = DEBUG_DIR / f"{lang}_{w}x{h}_debug_safezone.png"
                 dbg_img.save(dbg_path, format="PNG", optimize=True)
