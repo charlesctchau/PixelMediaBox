@@ -576,6 +576,10 @@ enum AudioGifExtractEngine {
 
         var lastImage: CGImage?
         for i in 0..<totalFrames {
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: outURL)
+                throw CancellationError()
+            }
             let time = CMTime(seconds: Double(i) * frameDelay, preferredTimescale: 600)
             if let cgImg = try? generator.copyCGImage(at: time, actualTime: nil) {
                 lastImage = cgImg

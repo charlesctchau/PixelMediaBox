@@ -321,6 +321,13 @@ struct ContentView: View {
 struct ToolWorkspaceSheet: View {
     let tool: PixelToolItem
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var session = WorkspaceSession()
+
+    @State private var confirmUnsaved = false
+    @State private var confirmCancelExport = false
+    @State private var isSavingBeforeClose = false
+    @State private var saveBeforeCloseError: String?
+    @State private var showShareBeforeClose = false
 
     var body: some View {
         ZStack {
@@ -336,7 +343,7 @@ struct ToolWorkspaceSheet: View {
                             Text(tool.funnyTag).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button(L("關閉")) { dismiss() }
+                        Button(L("關閉")) { attemptClose() }
                             .font(.subheadline.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -374,7 +381,89 @@ struct ToolWorkspaceSheet: View {
             }
             }
         }
-        .floatingBusyOverlay()
+        .environmentObject(session)
+        .floatingBusyOverlay(onClose: { attemptClose() })
+        .interactiveDismissDisabled(session.shouldBlockDismiss || isSavingBeforeClose)
+        .background(SheetDismissAttemptObserver { attemptClose() })
+        .confirmationDialog(
+            L("結果尚未儲存，要怎麼處理？"),
+            isPresented: $confirmUnsaved,
+            titleVisibility: .visible
+        ) {
+            Button(L("儲存並關閉")) { saveAndClose() }
+            Button(L("捨棄"), role: .destructive) {
+                session.discardOutputs()
+                dismiss()
+            }
+            Button(L("取消"), role: .cancel) {}
+        }
+        .confirmationDialog(
+            L("正在處理中，確定要取消並關閉嗎？"),
+            isPresented: $confirmCancelExport,
+            titleVisibility: .visible
+        ) {
+            Button(L("取消處理並關閉"), role: .destructive) {
+                session.cancelRunningExport()
+                dismiss()
+            }
+            Button(L("繼續處理"), role: .cancel) {}
+        }
+        .sheet(isPresented: $showShareBeforeClose) {
+            ShareSheet(items: session.outputs) { completed in
+                if completed {
+                    session.markResultHandled()
+                    dismiss()
+                }
+            }
+        }
+        .alert(L("儲存失敗"), isPresented: Binding(
+            get: { saveBeforeCloseError != nil },
+            set: { if !$0 { saveBeforeCloseError = nil } }
+        )) {
+            Button(L("好"), role: .cancel) {}
+        } message: {
+            Text(saveBeforeCloseError ?? "")
+        }
+    }
+
+    private func attemptClose() {
+        guard !isSavingBeforeClose else { return }
+        if session.isExporting {
+            confirmCancelExport = true
+        } else if session.hasUnsavedResult {
+            confirmUnsaved = true
+        } else {
+            dismiss()
+        }
+    }
+
+    private func saveAndClose() {
+        guard !session.outputs.isEmpty else {
+            dismiss()
+            return
+        }
+        if !session.canSaveToPhotos {
+            showShareBeforeClose = true
+            return
+        }
+        isSavingBeforeClose = true
+        let urls = session.outputs
+        let kind = OutputKind(urls[0])
+        Task {
+            do {
+                if kind == .video {
+                    for u in urls { try await PhotoLibrarySaver.saveVideo(u) }
+                } else {
+                    try await PhotoLibrarySaver.saveImageFiles(urls)
+                }
+                session.markResultHandled()
+                isSavingBeforeClose = false
+                dismiss()
+            } catch {
+                isSavingBeforeClose = false
+                saveBeforeCloseError = error.localizedDescription
+            }
+        }
     }
 }
 

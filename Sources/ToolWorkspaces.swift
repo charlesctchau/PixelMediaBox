@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 struct SpeedWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var sourceURL: URL?
@@ -17,20 +18,36 @@ struct SpeedWorkspaceView: View {
     @State private var bgmURL: URL?
     @State private var showBGMImporter = false
 
-    @State private var speedMultiplier: Double = 8.0
-    @State private var targetFPS: Int = 30
-    @State private var audioMode: AudioMode = .pitchCorrected
+    @AppStorage(ToolSettings.speedMultiplier) private var speedMultiplier: Double = 8.0
+    @AppStorage(ToolSettings.speedFPS) private var targetFPS: Int = 30
+    @AppStorage(ToolSettings.speedAudioMode) private var audioModeRaw: String = AudioMode.pitchCorrected.rawValue
+    @AppStorage(ToolSettings.speedLockedTarget) private var lockedTarget: Int = 0
 
     @State private var isExporting = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var progress: Double = 0
     @State private var outputURL: URL?
     @State private var resultMessage: String?
     @State private var errorMessage: String?
 
+    private var audioMode: AudioMode {
+        get { ToolSettings.clampEnum(audioModeRaw, fallback: .pitchCorrected) }
+    }
+
     private var canExport: Bool {
         guard sourceURL != nil, !isExporting else { return false }
         if audioMode == .customBGM { return bgmURL != nil }
         return true
+    }
+
+    private var manualSpeedBinding: Binding<Double> {
+        Binding(
+            get: { speedMultiplier },
+            set: { newVal in
+                speedMultiplier = newVal
+                lockedTarget = 0
+            }
+        )
     }
 
     private var outputDurationText: String? {
@@ -76,11 +93,14 @@ struct SpeedWorkspaceView: View {
                         .foregroundStyle(.orange)
                 }
 
-                Slider(value: $speedMultiplier, in: 1...64, step: 1).tint(.orange)
+                Slider(value: manualSpeedBinding, in: 1...64, step: 1).tint(.orange)
 
                 HStack(spacing: 8) {
                     ForEach([2, 4, 8, 16, 32, 64], id: \.self) { preset in
-                        Button("\(preset)x") { speedMultiplier = Double(preset) }
+                        Button("\(preset)x") {
+                            speedMultiplier = Double(preset)
+                            lockedTarget = 0
+                        }
                             .font(.system(.caption, design: .monospaced)).bold()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -89,13 +109,17 @@ struct SpeedWorkspaceView: View {
                     }
                 }
 
-                PredictedDurationPanel(sourceDuration: sourceDuration, speed: $speedMultiplier)
+                PredictedDurationPanel(
+                    sourceDuration: sourceDuration,
+                    speed: $speedMultiplier,
+                    lockedTarget: $lockedTarget
+                )
 
                 Divider()
                 Text(L("音軌處理模式")).font(.headline)
 
                 ForEach(AudioMode.allCases) { mode in
-                    Button { audioMode = mode } label: {
+                    Button { audioModeRaw = mode.rawValue } label: {
                         HStack {
                             Image(systemName: audioMode == mode ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(audioMode == mode ? .orange : .secondary)
@@ -155,6 +179,8 @@ struct SpeedWorkspaceView: View {
             }
 
         }
+        .onAppear { clampSettings() }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
             Task { await loadPicked(item) }
@@ -162,6 +188,13 @@ struct SpeedWorkspaceView: View {
         .fileImporter(isPresented: $showBGMImporter, allowedContentTypes: [.audio]) { result in
             importBGM(result)
         }
+    }
+
+    private func clampSettings() {
+        speedMultiplier = ToolSettings.clamp(speedMultiplier, to: 1...64, step: 1)
+        targetFPS = ToolSettings.clampOption(targetFPS, allowed: [24, 30, 60], fallback: 30)
+        audioModeRaw = ToolSettings.clampEnum(audioModeRaw, fallback: AudioMode.pitchCorrected).rawValue
+        lockedTarget = ToolSettings.clampOption(lockedTarget, allowed: [0, 15, 30, 60, 90], fallback: 0)
     }
 
     private func loadPicked(_ item: PhotosPickerItem) async {
@@ -182,6 +215,10 @@ struct SpeedWorkspaceView: View {
             sourceURL = movie.url
             let d = try await AVURLAsset(url: movie.url).load(.duration)
             sourceDuration = d.seconds
+            if lockedTarget > 0, d.seconds > 0 {
+                let needed = max(1.0, min(64.0, (d.seconds / Double(lockedTarget)).rounded(.up)))
+                speedMultiplier = needed
+            }
         } catch {
             errorMessage = L("讀取失敗：%@", "\(error.localizedDescription)")
         }
@@ -219,7 +256,7 @@ struct SpeedWorkspaceView: View {
         outputURL = nil
         let speed = speedMultiplier, fps = targetFPS, mode = audioMode, bgm = bgmURL
 
-        Task {
+        let task = Task {
             do {
                 let out = try await SpeedEngine.export(
                     source: src, bgm: bgm, speed: speed, fps: fps, audioMode: mode
@@ -228,12 +265,21 @@ struct SpeedWorkspaceView: View {
                 }
                 outputURL = out
                 resultMessage = L("完成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             ticker.cancel()
             isExporting = false
+            exportTask = nil
+            session.endExport()
             UIApplication.shared.isIdleTimerDisabled = false
+        }
+        exportTask = task
+        session.beginExport {
+            ticker.cancel()
+            task.cancel()
         }
     }
 }
@@ -242,11 +288,13 @@ struct SpeedWorkspaceView: View {
 
 struct TrimMergeWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var clips: [VideoClipSegment] = []
     @State private var fillFrame = false
     @State private var isExporting = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var progress: Double = 0
     @State private var outputURL: URL?
     @State private var resultMessage: String?
@@ -354,6 +402,7 @@ struct TrimMergeWorkspaceView: View {
             }
 
         }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
             Task { await appendClips(items) }
@@ -388,18 +437,24 @@ struct TrimMergeWorkspaceView: View {
         let snapshot = clips
         let fill = fillFrame
 
-        Task {
+        let task = Task {
             do {
                 let out = try await TrimMergeEngine.export(clips: snapshot, fill: fill) { p in
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
                 resultMessage = L("完成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isExporting = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -407,18 +462,28 @@ struct TrimMergeWorkspaceView: View {
 
 struct VideoCompressWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var sourceURL: URL?
     @State private var originalSizeBytes: Int64 = 0
-    @State private var codec: VideoCodecOption = .hevc
-    @State private var quality: VideoQualityPreset = .balanced
+    @AppStorage(ToolSettings.compressCodec) private var codecRaw: String = VideoCodecOption.hevc.rawValue
+    @AppStorage(ToolSettings.compressPreset) private var qualityRaw: String = VideoQualityPreset.balanced.rawValue
 
     @State private var isExporting = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var progress: Double = 0
     @State private var outputURL: URL?
     @State private var resultMessage: String?
     @State private var errorMessage: String?
+
+    private var codec: VideoCodecOption {
+        ToolSettings.clampEnum(codecRaw, fallback: .hevc)
+    }
+
+    private var quality: VideoQualityPreset {
+        ToolSettings.clampEnum(qualityRaw, fallback: .balanced)
+    }
 
     private var estimateText: String? {
         guard originalSizeBytes > 0 else { return nil }
@@ -459,7 +524,7 @@ struct VideoCompressWorkspaceView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(L("視訊編碼格式")).font(.headline)
                 ForEach(VideoCodecOption.allCases) { opt in
-                    Button { codec = opt } label: {
+                    Button { codecRaw = opt.rawValue } label: {
                         HStack {
                             Image(systemName: codec == opt ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(codec == opt ? .green : .secondary)
@@ -476,7 +541,7 @@ struct VideoCompressWorkspaceView: View {
                 Divider()
                 Text(L("壓縮目標畫質")).font(.headline)
                 ForEach(VideoQualityPreset.allCases) { preset in
-                    Button { quality = preset } label: {
+                    Button { qualityRaw = preset.rawValue } label: {
                         HStack {
                             Image(systemName: quality == preset ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(quality == preset ? .green : .secondary)
@@ -506,6 +571,11 @@ struct VideoCompressWorkspaceView: View {
             }
 
         }
+        .onAppear {
+            codecRaw = ToolSettings.clampEnum(codecRaw, fallback: VideoCodecOption.hevc).rawValue
+            qualityRaw = ToolSettings.clampEnum(qualityRaw, fallback: VideoQualityPreset.balanced).rawValue
+        }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
             Task { await loadVideo(item) }
@@ -530,9 +600,11 @@ struct VideoCompressWorkspaceView: View {
         errorMessage = nil
         outputURL = nil
 
-        Task {
+        let chosenCodec = codec
+        let chosenQuality = quality
+        let task = Task {
             do {
-                let out = try await VideoCompressEngine.compress(source: src, codec: codec, quality: quality) { p in
+                let out = try await VideoCompressEngine.compress(source: src, codec: chosenCodec, quality: chosenQuality) { p in
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
@@ -541,11 +613,17 @@ struct VideoCompressWorkspaceView: View {
                 resultMessage = grew
                     ? L("完成，但體積沒有變小（%@）：原片可能已是高壓縮，建議改用「極限瘦身」", "\(newSize)")
                     : L("壓縮完成！實際體積：%@", "\(newSize)")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isExporting = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -553,18 +631,24 @@ struct VideoCompressWorkspaceView: View {
 
 struct VideoTransformWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var sourceURL: URL?
-    @State private var aspect: VideoAspectRatio = .original
+    @AppStorage(ToolSettings.cropAspect) private var aspectRaw: String = VideoAspectRatio.original.rawValue
     @State private var rotationDegrees: Int = 0
     @State private var mirrorHorizontal: Bool = false
 
     @State private var isExporting = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var progress: Double = 0
     @State private var outputURL: URL?
     @State private var resultMessage: String?
     @State private var errorMessage: String?
+
+    private var aspect: VideoAspectRatio {
+        ToolSettings.clampEnum(aspectRaw, fallback: .original)
+    }
 
     var body: some View {
         ToolSplitLayout(spacing: 16) {
@@ -604,7 +688,7 @@ struct VideoTransformWorkspaceView: View {
                 Text(L("畫面裁切比例")).font(.headline)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(VideoAspectRatio.allCases) { item in
-                        Button(L(item.rawValue)) { aspect = item }
+                        Button(L(item.rawValue)) { aspectRaw = item.rawValue }
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -651,6 +735,10 @@ struct VideoTransformWorkspaceView: View {
             }
 
         }
+        .onAppear {
+            aspectRaw = ToolSettings.clampEnum(aspectRaw, fallback: VideoAspectRatio.original).rawValue
+        }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
             Task {
@@ -672,23 +760,32 @@ struct VideoTransformWorkspaceView: View {
         errorMessage = nil
         outputURL = nil
 
-        Task {
+        let chosenAspect = aspect
+        let rot = rotationDegrees
+        let mirror = mirrorHorizontal
+        let task = Task {
             do {
                 let out = try await VideoTransformEngine.export(
                     source: src,
-                    aspect: aspect,
-                    rotationDegrees: rotationDegrees,
-                    mirrorHorizontal: mirrorHorizontal
+                    aspect: chosenAspect,
+                    rotationDegrees: rot,
+                    mirrorHorizontal: mirror
                 ) { p in
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
                 resultMessage = L("完成！請預覽後選擇儲存")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isExporting = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -696,18 +793,24 @@ struct VideoTransformWorkspaceView: View {
 
 struct AudioGifExtractWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var sourceURL: URL?
-    @State private var mode: ExtractOutputMode = .m4a
-    @State private var gifFPS: Int = 12
-    @State private var gifWidth: Double = 480
+    @AppStorage(ToolSettings.audioGifMode) private var modeRaw: String = ExtractOutputMode.m4a.rawValue
+    @AppStorage(ToolSettings.audioGifFPS) private var gifFPS: Int = 12
+    @AppStorage(ToolSettings.audioGifWidth) private var gifWidth: Double = 480
 
     @State private var isExporting = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var progress: Double = 0
     @State private var outputURL: URL?
     @State private var resultMessage: String?
     @State private var errorMessage: String?
+
+    private var mode: ExtractOutputMode {
+        ToolSettings.clampEnum(modeRaw, fallback: .m4a)
+    }
 
     var body: some View {
         ToolSplitLayout(spacing: 16) {
@@ -740,7 +843,7 @@ struct AudioGifExtractWorkspaceView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(L("輸出格式")).font(.headline)
                 ForEach(ExtractOutputMode.allCases) { opt in
-                    Button { mode = opt } label: {
+                    Button { modeRaw = opt.rawValue } label: {
                         HStack {
                             Image(systemName: mode == opt ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(mode == opt ? .purple : .secondary)
@@ -795,6 +898,12 @@ struct AudioGifExtractWorkspaceView: View {
             }
 
         }
+        .onAppear {
+            modeRaw = ToolSettings.clampEnum(modeRaw, fallback: ExtractOutputMode.m4a).rawValue
+            gifFPS = ToolSettings.clampOption(gifFPS, allowed: [10, 12, 15], fallback: 12)
+            gifWidth = ToolSettings.clamp(gifWidth, to: 240...720, step: 60)
+        }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
             Task {
@@ -816,30 +925,39 @@ struct AudioGifExtractWorkspaceView: View {
         errorMessage = nil
         outputURL = nil
 
-        Task {
+        let chosenMode = mode
+        let fps = gifFPS
+        let width = gifWidth
+        let task = Task {
             do {
                 let out: URL
-                if mode == .gif {
+                if chosenMode == .gif {
                     out = try await AudioGifExtractEngine.generateGIF(
-                        source: src, fps: gifFPS, maxWidth: gifWidth
+                        source: src, fps: fps, maxWidth: width
                     ) { p in
                         Task { @MainActor in progress = p }
                     }
                     resultMessage = L("GIF 已生成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
                 } else {
                     out = try await AudioGifExtractEngine.extractAudio(
-                        source: src, asWAV: mode == .wav
+                        source: src, asWAV: chosenMode == .wav
                     ) { p in
                         Task { @MainActor in progress = p }
                     }
                     resultMessage = L("音訊提取完成（%@）", "\(FormatHelper.fileSizeString(url: out))")
                 }
                 outputURL = out
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isExporting = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -847,18 +965,31 @@ struct AudioGifExtractWorkspaceView: View {
 
 struct PhotoBatchWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var imageURLs: [URL] = []
-    @State private var scalePercent: Double = 0.75
-    @State private var quality: Double = 0.80
-    @State private var format: ImageOutputFormat = .jpeg
+    @AppStorage(ToolSettings.batchScale) private var scalePercent: Double = 0.75
+    @AppStorage(ToolSettings.batchQuality) private var quality: Double = 0.80
+    @AppStorage(ToolSettings.batchFormat) private var formatRaw: String = ImageOutputFormat.jpeg.rawValue
 
     @State private var isProcessing = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var progress: Double = 0
     @State private var outputURLs: [URL] = []
     @State private var resultMessage: String?
     @State private var errorMessage: String?
+
+    private var format: ImageOutputFormat {
+        ToolSettings.clampEnum(formatRaw, fallback: .jpeg)
+    }
+
+    private var formatBinding: Binding<ImageOutputFormat> {
+        Binding(
+            get: { format },
+            set: { formatRaw = $0.rawValue }
+        )
+    }
 
     var body: some View {
         ToolSplitLayout(spacing: 16) {
@@ -905,7 +1036,7 @@ struct PhotoBatchWorkspaceView: View {
 
                 Divider()
                 Text(L("輸出格式")).font(.headline)
-                Picker("Format", selection: $format) {
+                Picker("Format", selection: formatBinding) {
                     ForEach(ImageOutputFormat.allCases) { f in
                         Text(L(f.rawValue)).tag(f)
                     }
@@ -928,6 +1059,12 @@ struct PhotoBatchWorkspaceView: View {
             }
 
         }
+        .onAppear {
+            scalePercent = ToolSettings.clamp(scalePercent, to: 0.2...1.0, step: 0.05)
+            quality = ToolSettings.clamp(quality, to: 0.2...1.0, step: 0.05)
+            formatRaw = ToolSettings.clampEnum(formatRaw, fallback: ImageOutputFormat.jpeg).rawValue
+        }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -951,13 +1088,14 @@ struct PhotoBatchWorkspaceView: View {
         resultMessage = nil
         errorMessage = nil
 
-        Task {
+        let urls = imageURLs, scale = scalePercent, q = quality, fmt = format
+        let task = Task {
             do {
                 let outs = try await PhotoBatchEngine.processBatch(
-                    urls: imageURLs,
-                    scalePercent: scalePercent,
-                    quality: quality,
-                    format: format
+                    urls: urls,
+                    scalePercent: scale,
+                    quality: q,
+                    format: fmt
                 ) { p in
                     Task { @MainActor in progress = p }
                 }
@@ -965,11 +1103,17 @@ struct PhotoBatchWorkspaceView: View {
                 let totalOutBytes = outs.reduce(0) { $0 + FormatHelper.fileSizeBytes(url: $1) }
                 let sizeStr = ByteCountFormatter.string(fromByteCount: totalOutBytes, countStyle: .file)
                 resultMessage = L("成功處理 %@ 張照片（總計 %@）", "\(outs.count)", "\(sizeStr)")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isProcessing = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -977,7 +1121,9 @@ struct PhotoBatchWorkspaceView: View {
 
 struct PrivacyExifWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
     @State private var isBusy = false
+    @State private var exportTask: Task<Void, Never>?
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var sourceURL: URL?
@@ -1053,6 +1199,7 @@ struct PrivacyExifWorkspaceView: View {
             }
 
         }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
             Task {
@@ -1072,16 +1219,23 @@ struct PrivacyExifWorkspaceView: View {
         isBusy = true
         resultMessage = nil
         errorMessage = nil
-        Task {
+        let task = Task {
             do {
                 let cleanURL = try await Task.detached { try PrivacyExifEngine.stripMetadata(url: src) }.value
+                try Task.checkCancellation()
                 outputURL = cleanURL
                 resultMessage = L("已徹底清除 GPS 與相機資訊！")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isBusy = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -1089,18 +1243,31 @@ struct PrivacyExifWorkspaceView: View {
 
 struct PhotoStitchWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
     @State private var isBusy = false
+    @State private var exportTask: Task<Void, Never>?
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var imageURLs: [URL] = []
-    @State private var direction: StitchDirection = .vertical
-    @State private var spacing: Double = 0
-    @State private var watermarkText: String = "@PIXEL_BOX"
-    @State private var watermarkOpacity: Double = 0.75
+    @AppStorage(ToolSettings.stitchDirection) private var directionRaw: String = StitchDirection.vertical.rawValue
+    @AppStorage(ToolSettings.stitchSpacing) private var spacing: Double = 0
+    @AppStorage(ToolSettings.stitchWatermarkText) private var watermarkText: String = "@PIXEL_BOX"
+    @AppStorage(ToolSettings.stitchWatermarkOpacity) private var watermarkOpacity: Double = 0.75
 
     @State private var outputURL: URL?
     @State private var resultMessage: String?
     @State private var errorMessage: String?
+
+    private var direction: StitchDirection {
+        ToolSettings.clampEnum(directionRaw, fallback: .vertical)
+    }
+
+    private var directionBinding: Binding<StitchDirection> {
+        Binding(
+            get: { direction },
+            set: { directionRaw = $0.rawValue }
+        )
+    }
 
     var body: some View {
         ToolSplitLayout(spacing: 16) {
@@ -1125,7 +1292,7 @@ struct PhotoStitchWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(L("拼接方向")).font(.headline)
-                Picker("Direction", selection: $direction) {
+                Picker("Direction", selection: directionBinding) {
                     ForEach(StitchDirection.allCases) { d in
                         Text(L(d.rawValue)).tag(d)
                     }
@@ -1165,6 +1332,12 @@ struct PhotoStitchWorkspaceView: View {
             }
 
         }
+        .onAppear {
+            directionRaw = ToolSettings.clampEnum(directionRaw, fallback: StitchDirection.vertical).rawValue
+            spacing = ToolSettings.clamp(spacing, to: 0...40, step: 2)
+            watermarkOpacity = ToolSettings.clamp(watermarkOpacity, to: 0.2...1.0, step: 0.05)
+        }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -1189,7 +1362,7 @@ struct PhotoStitchWorkspaceView: View {
         errorMessage = nil
         let urls = imageURLs, dir = direction, gap = CGFloat(spacing)
         let text = watermarkText, opacity = watermarkOpacity
-        Task {
+        let task = Task {
             do {
                 let out = try await Task.detached {
                     try PhotoStitchWatermarkEngine.stitchAndWatermark(
@@ -1197,13 +1370,20 @@ struct PhotoStitchWorkspaceView: View {
                         watermarkText: text, watermarkOpacity: opacity
                     )
                 }.value
+                try Task.checkCancellation()
                 outputURL = out
                 resultMessage = L("合成完成（%@）", "\(FormatHelper.fileSizeString(url: out))")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isBusy = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -1211,16 +1391,29 @@ struct PhotoStitchWorkspaceView: View {
 
 struct ImagesToPDFWorkspaceView: View {
     let tool: PixelToolItem
+    @EnvironmentObject private var session: WorkspaceSession
     @State private var isBusy = false
+    @State private var exportTask: Task<Void, Never>?
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var imageURLs: [URL] = []
-    @State private var preset: PDFPagePreset = .a4Fit
-    @State private var scanEnhance: Bool = true
+    @AppStorage(ToolSettings.pdfLayout) private var presetRaw: String = PDFPagePreset.a4Fit.rawValue
+    @AppStorage(ToolSettings.pdfScanEnhance) private var scanEnhance: Bool = true
 
     @State private var outputURL: URL?
     @State private var resultMessage: String?
     @State private var errorMessage: String?
+
+    private var preset: PDFPagePreset {
+        ToolSettings.clampEnum(presetRaw, fallback: .a4Fit)
+    }
+
+    private var presetBinding: Binding<PDFPagePreset> {
+        Binding(
+            get: { preset },
+            set: { presetRaw = $0.rawValue }
+        )
+    }
 
     var body: some View {
         ToolSplitLayout(spacing: 16) {
@@ -1245,7 +1438,7 @@ struct ImagesToPDFWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(L("PDF 頁面版型")).font(.headline)
-                Picker("Preset", selection: $preset) {
+                Picker("Preset", selection: presetBinding) {
                     ForEach(PDFPagePreset.allCases) { p in
                         Text(L(p.rawValue)).tag(p)
                     }
@@ -1270,6 +1463,10 @@ struct ImagesToPDFWorkspaceView: View {
             }
 
         }
+        .onAppear {
+            presetRaw = ToolSettings.clampEnum(presetRaw, fallback: PDFPagePreset.a4Fit).rawValue
+        }
+        .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -1293,18 +1490,25 @@ struct ImagesToPDFWorkspaceView: View {
         resultMessage = nil
         errorMessage = nil
         let urls = imageURLs, page = preset, enhance = scanEnhance
-        Task {
+        let task = Task {
             do {
                 let pdf = try await Task.detached {
                     try ImagesToPDFEngine.createPDF(urls: urls, preset: page, scanEnhance: enhance)
                 }.value
+                try Task.checkCancellation()
                 outputURL = pdf
                 resultMessage = L("PDF 生成完成（共 %@ 頁，%@）", "\(urls.count)", "\(FormatHelper.fileSizeString(url: pdf))")
+            } catch is CancellationError {
+                // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
             }
             isBusy = false
+            exportTask = nil
+            session.endExport()
         }
+        exportTask = task
+        session.beginExport { task.cancel() }
     }
 }
 
@@ -1419,6 +1623,7 @@ struct StatusBannerView: View {
 struct PredictedDurationPanel: View {
     let sourceDuration: Double?
     @Binding var speed: Double
+    @Binding var lockedTarget: Int
 
     private let targets: [(seconds: Double, label: String)] = [
         (15, "15s"), (30, "30s"), (60, "60s"), (90, "90s")
@@ -1456,6 +1661,29 @@ struct PredictedDurationPanel: View {
                     .animation(.snappy, value: speed)
             }
 
+            if lockedTarget > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "pin.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                    Text(L("目標 %@s（已記住）", "\(lockedTarget)"))
+                        .font(.caption.bold())
+                    Button {
+                        withAnimation(.snappy) { lockedTarget = 0 }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("清除記住的目標長度"))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.orange.opacity(0.18))
+                .clipShape(Capsule())
+            }
+
             if let d = sourceDuration {
                 Text(L("原片 %@ ÷ %@x", "\(Self.format(d))", "\(Int(speed))"))
                     .font(.caption)
@@ -1471,13 +1699,23 @@ struct PredictedDurationPanel: View {
                     ForEach(targets.indices, id: \.self) { i in
                         let t = targets[i]
                         let fits = (predicted ?? .infinity) <= t.seconds
+                        let isLocked = lockedTarget == Int(t.seconds)
                         let s = speedFor(t.seconds)
                         Button {
-                            if let s { withAnimation(.snappy) { speed = s } }
+                            if let s {
+                                withAnimation(.snappy) {
+                                    speed = s
+                                    lockedTarget = Int(t.seconds)
+                                }
+                            }
                         } label: {
                             VStack(spacing: 2) {
                                 HStack(spacing: 3) {
-                                    if fits { Image(systemName: "checkmark").font(.system(size: 9, weight: .black)) }
+                                    if isLocked {
+                                        Image(systemName: "pin.fill").font(.system(size: 8, weight: .bold))
+                                    } else if fits {
+                                        Image(systemName: "checkmark").font(.system(size: 9, weight: .black))
+                                    }
                                     Text(t.label).font(.system(.caption, design: .monospaced)).bold()
                                 }
                                 Text(s.map { "\(Int($0))x" } ?? L("太長"))
@@ -1486,7 +1724,7 @@ struct PredictedDurationPanel: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
-                            .background(fits ? Color.green.opacity(0.25) : Color.white.opacity(0.2))
+                            .background(isLocked ? Color.orange.opacity(0.32) : (fits ? Color.green.opacity(0.25) : Color.white.opacity(0.2)))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)

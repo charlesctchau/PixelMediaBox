@@ -64,6 +64,8 @@ struct SupportView: View {
     var isFirstTimeCard = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @State private var confirmResetSettings = false
+    @State private var didResetSettings = false
 
     private var versionText: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-"
@@ -116,9 +118,41 @@ struct SupportView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
+
+                    VStack(spacing: 6) {
+                        Button {
+                            confirmResetSettings = true
+                        } label: {
+                            Label(L("重設所有設定"), systemImage: "arrow.counterclockwise")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .iosGlass(cornerRadius: 16, tint: .red)
+                        }
+                        .buttonStyle(.plain)
+
+                        if didResetSettings {
+                            Text(L("已重設所有工具設定"))
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        }
+                    }
+                    .padding(.top, 4)
                 }
                 .padding(20)
             }
+        }
+        .confirmationDialog(
+            L("要重設所有工具的記憶設定嗎？"),
+            isPresented: $confirmResetSettings,
+            titleVisibility: .visible
+        ) {
+            Button(L("重設所有設定"), role: .destructive) {
+                ToolSettings.resetAll()
+                didResetSettings = true
+            }
+            Button(L("取消"), role: .cancel) {}
         }
     }
 

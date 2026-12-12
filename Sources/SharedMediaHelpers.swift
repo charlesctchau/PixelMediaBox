@@ -109,9 +109,14 @@ enum PhotoLibrarySaver {
 
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
+    var onComplete: ((Bool) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        vc.completionWithItemsHandler = { _, completed, _, _ in
+            onComplete?(completed)
+        }
+        return vc
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
@@ -150,6 +155,7 @@ enum ExportRunner {
         as fileType: AVFileType,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
+        try Task.checkCancellation()
         if #available(iOS 18.0, *) {
             let watcher = Task {
                 for await state in session.states(updateInterval: 0.2) {
@@ -160,9 +166,21 @@ enum ExportRunner {
             }
             defer { watcher.cancel() }
             do {
-                try await session.export(to: url, as: fileType)
+                try await withTaskCancellationHandler {
+                    try await session.export(to: url, as: fileType)
+                } onCancel: {
+                    session.cancelExport()
+                }
             } catch {
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: url)
+                    throw CancellationError()
+                }
                 throw MediaBoxError.exportFailed(error.localizedDescription)
+            }
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: url)
+                throw CancellationError()
             }
             onProgress(1.0)
         } else {
@@ -174,10 +192,18 @@ enum ExportRunner {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
             }
-            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                session.exportAsynchronously { cont.resume() }
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    session.exportAsynchronously { cont.resume() }
+                }
+            } onCancel: {
+                session.cancelExport()
             }
             poll.cancel()
+            if Task.isCancelled || session.status == .cancelled {
+                try? FileManager.default.removeItem(at: url)
+                throw CancellationError()
+            }
             guard session.status == .completed else {
                 throw MediaBoxError.exportFailed(session.error?.localizedDescription ?? L("未知錯誤"))
             }

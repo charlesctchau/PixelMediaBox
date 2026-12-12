@@ -60,6 +60,7 @@ struct LivePreviewCard: View {
     var isResult: Bool = false
 
     @StateObject private var model = LoopingPlayerModel()
+    @State private var fullScreenItem: FullScreenPreviewItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -83,15 +84,39 @@ struct LivePreviewCard: View {
                 if let aspectCrop {
                     CropGuideOverlay(ratio: aspectCrop)
                 }
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.white)
+                            .padding(7)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                            .padding(8)
+                    }
+                }
             }
             .frame(height: 220)
             .frame(maxWidth: .infinity)
             .background(Color.black)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                model.stop()
+                fullScreenItem = .video(url)
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(L("全螢幕預覽"))
         }
         .padding(12)
         .iosGlass(cornerRadius: 20, tint: isResult ? .green : .white)
         .animation(.easeInOut, value: isResult)
+        .fullScreenCover(item: $fullScreenItem, onDismiss: {
+            model.play(rate: rate)
+        }) { item in
+            FullScreenPreviewSheet(item: item)
+        }
         .onAppear {
             model.load(url)
             model.play(rate: rate)
@@ -254,13 +279,27 @@ struct BusyStateKey: PreferenceKey {
 
 extension View {
     /// Shows the busy panel floating in the center of this view while any child reports work.
-    func floatingBusyOverlay() -> some View {
+    func floatingBusyOverlay(onClose: (() -> Void)? = nil) -> some View {
         overlayPreferenceValue(BusyStateKey.self) { state in
             if let state {
                 ZStack {
                     Color.black.opacity(0.25).ignoresSafeArea()
                     BusyProgressPanel(progress: state.progress, colors: state.colors)
                         .padding(.horizontal, 32)
+                    if let onClose {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Button(L("關閉")) { onClose() }
+                                    .font(.subheadline.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .iosGlass(cornerRadius: 12)
+                            }
+                            .padding(18)
+                            Spacer()
+                        }
+                    }
                 }
                 .transition(.opacity)
             }
