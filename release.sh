@@ -1,6 +1,6 @@
 #!/bin/bash
 # Archive a Release build and upload it to App Store Connect (uses the Apple ID signed in to Xcode).
-# Bump CURRENT_PROJECT_VERSION in gen_proj.py before each upload.
+# Automatically bumps CURRENT_PROJECT_VERSION in gen_proj.py using date-based YYYYMMDDNN.
 set -e
 cd "$(dirname "$0")"
 
@@ -8,6 +8,41 @@ TEAM_ID="${TEAM_ID:-JAG36BFG9V}"
 OUT="${OUT:-$HOME/setup/PixelMediaBox_release}"
 ARCHIVE="$OUT/PixelMediaBox.xcarchive"
 mkdir -p "$OUT"
+
+# Bump CURRENT_PROJECT_VERSION in gen_proj.py to today's local date YYYYMMDDNN.
+NEW_BUILD=$(python3 - <<'PY'
+import datetime, re
+
+path = "gen_proj.py"
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+
+today = datetime.date.today().strftime("%Y%m%d")
+m = re.search(r"CURRENT_PROJECT_VERSION\s*=\s*(\d+)", text)
+if not m:
+    raise SystemExit("CURRENT_PROJECT_VERSION not found in gen_proj.py")
+
+current = m.group(1)
+if len(current) == 10 and current.startswith(today):
+    next_build = f"{today}{int(current[8:]) + 1:02d}"
+else:
+    next_build = f"{today}01"
+
+updated, count = re.subn(
+    r"(CURRENT_PROJECT_VERSION\s*=\s*)\d+",
+    rf"\g<1>{next_build}",
+    text,
+)
+if count == 0:
+    raise SystemExit("Failed to update CURRENT_PROJECT_VERSION in gen_proj.py")
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write(updated)
+
+print(next_build)
+PY
+)
+echo "Build number -> $NEW_BUILD"
 
 # SSH sessions start with a locked keychain, which makes codesign fail.
 security unlock-keychain ~/Library/Keychains/login.keychain-db

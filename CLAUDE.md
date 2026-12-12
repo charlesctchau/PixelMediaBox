@@ -25,7 +25,7 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 ## Git
 - Work on a feature branch, commit with clear messages, push to origin. Do not commit .team_id or build output.
 - Install on the iPhone: `./phone.sh` (UDID from .device_udid, git-ignored)
-- Upload to App Store Connect: bump CURRENT_PROJECT_VERSION in gen_proj.py, then `./release.sh`
+- Upload to App Store Connect: run `./release.sh` — it automatically bumps `CURRENT_PROJECT_VERSION` in `gen_proj.py` using date-based `YYYYMMDDNN` (local date; starts at `01` each day and increments `NN` for additional uploads on the same day), then regenerates, archives, and uploads.
 - App Store screenshots (simulators): `./shots.sh` -> ~/Desktop/AppStoreShots
 
 ## Layout & animation
