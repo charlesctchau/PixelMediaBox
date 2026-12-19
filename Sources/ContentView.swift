@@ -38,10 +38,12 @@ struct ActiveToolLaunch: Identifiable {
 }
 
 struct ContentView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedCategory: ToolCategory = .all
     @State private var activeLaunch: ActiveToolLaunch?
     @State private var pendingLaunch: ActiveToolLaunch?
     @State private var showSupport = false
+    @State private var showSettings = false
     @State private var mascotQuote: String = L("0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！")
 
     private let funnyQuotes = [
@@ -54,8 +56,8 @@ struct ContentView: View {
     private let tools: [PixelToolItem] = [
         PixelToolItem(
             kind: .speed,
-            title: L("縮時與變速"),
-            subtitle: L("1x~64x 加速・音軌自訂"),
+            title: L("縮時・慢動作・變速"),
+            subtitle: L("0.25x~64x 慢動作・倒轉・音軌"),
             funnyTag: L("廢話快轉器"),
             category: .video,
             icon: .timelapseRocket,
@@ -155,23 +157,39 @@ struct ContentView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
-                                mascotQuote = funnyQuotes.randomElement() ?? mascotQuote
+                        HStack(spacing: 8) {
+                            Button {
+                                HapticFeedback.impact(.light)
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                    mascotQuote = funnyQuotes.randomElement() ?? mascotQuote
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "bolt.shield.fill")
+                                        .foregroundStyle(.green)
+                                    Text("OFFLINE")
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .bold()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .iosGlass(cornerRadius: 14, tint: .green)
                             }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "bolt.shield.fill")
-                                    .foregroundStyle(.green)
-                                Text("OFFLINE")
-                                    .font(.system(.caption2, design: .monospaced))
-                                    .bold()
+                            .buttonStyle(.plain)
+
+                            Button {
+                                HapticFeedback.impact(.light)
+                                showSettings = true
+                            } label: {
+                                Image(systemName: "gearshape.fill")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.primary)
+                                    .padding(9)
+                                    .iosGlass(cornerRadius: 14)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .iosGlass(cornerRadius: 14, tint: .green)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("設定"))
                         }
-                        .buttonStyle(.plain)
                     }
                     .padding(.top, 8)
 
@@ -179,7 +197,7 @@ struct ContentView: View {
                         PixelMascotView(height: 46)
                             .frame(width: 52, height: 52)
                             .padding(6)
-                        .background(Color.white.opacity(0.25))
+                        .background(Color.glassChipFill(for: colorScheme))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 4) {
@@ -197,6 +215,7 @@ struct ContentView: View {
                     .padding(14)
                     .iosGlass(cornerRadius: 22, tint: .orange)
                     .onTapGesture {
+                        HapticFeedback.impact(.light)
                         withAnimation(.spring()) {
                             mascotQuote = funnyQuotes.randomElement() ?? mascotQuote
                         }
@@ -205,6 +224,7 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         ForEach(ToolCategory.allCases, id: \.self) { category in
                             Button {
+                                HapticFeedback.selection()
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
                                     selectedCategory = category
                                 }
@@ -216,7 +236,7 @@ struct ContentView: View {
                                     .padding(.vertical, 10)
                                     .background(
                                         selectedCategory == category
-                                        ? Color.white.opacity(0.45)
+                                        ? Color.glassSelectedPill(for: colorScheme)
                                         : Color.clear
                                     )
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -233,13 +253,14 @@ struct ContentView: View {
                     ) {
                         ForEach(filteredTools) { tool in
                             Button {
+                                HapticFeedback.impact(.light)
                                 activeLaunch = ActiveToolLaunch(tool: tool, initialURLs: [])
                             } label: {
                                 VStack(alignment: .leading, spacing: 10) {
                                     HStack {
                                         AnimatedPixelIcon(icon: tool.icon, pixelSize: 3.5)
                                         .padding(8)
-                                        .background(tool.accentColor.opacity(0.18))
+                                        .background(tool.accentColor.opacity(colorScheme == .dark ? 0.26 : 0.18))
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                                         Spacer()
@@ -251,7 +272,7 @@ struct ContentView: View {
                                             .layoutPriority(1)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 4)
-                                            .background(tool.accentColor.opacity(0.2))
+                                            .background(tool.accentColor.opacity(colorScheme == .dark ? 0.28 : 0.2))
                                             .clipShape(Capsule())
                                     }
 
@@ -307,8 +328,11 @@ struct ContentView: View {
         .sheet(isPresented: $showSupport) {
             SupportView()
         }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
         .task {
-            // Screenshot automation: launch with `-PMB_OPEN_TOOL speed` or `-PMB_OPEN_ABOUT YES`.
+            // Screenshot automation: launch with `-PMB_OPEN_TOOL speed`, `-PMB_OPEN_ABOUT YES`, or `-PMB_OPEN_SETTINGS YES`.
             let defaults = UserDefaults.standard
             if let raw = defaults.string(forKey: "PMB_OPEN_TOOL"),
                let tool = tools.first(where: { $0.kind.rawValue == raw }) {
@@ -317,6 +341,9 @@ struct ContentView: View {
             } else if defaults.bool(forKey: "PMB_OPEN_ABOUT") {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 showSupport = true
+            } else if defaults.bool(forKey: "PMB_OPEN_SETTINGS") {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                showSettings = true
             }
         }
         .adaptiveToolPresentation(item: $activeLaunch, onDismiss: {
@@ -340,7 +367,16 @@ struct ToolWorkspaceSheet: View {
     var initialURLs: [URL] = []
     var onChain: (ToolKind, [URL]) -> Void = { _, _ in }
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppAppearance.system.rawValue
     @StateObject private var session = WorkspaceSession()
+
+    private var preferredScheme: ColorScheme? {
+        if let override = UserDefaults.standard.string(forKey: "PMB_APPEARANCE")?.lowercased() {
+            if override == "dark" { return .dark }
+            if override == "light" { return .light }
+        }
+        return ToolSettings.clampEnum(appearanceRaw, fallback: AppAppearance.system).colorScheme
+    }
 
     @State private var confirmUnsaved = false
     @State private var confirmCancelExport = false
@@ -401,10 +437,14 @@ struct ToolWorkspaceSheet: View {
             }
         }
         .environmentObject(session)
+        .preferredColorScheme(preferredScheme)
         .onAppear {
             session.onChainToTool = onChain
         }
-        .floatingBusyOverlay(onClose: { attemptClose() })
+        .floatingBusyOverlay(
+            onClose: { attemptClose() },
+            onCancel: session.isExporting ? { session.cancelRunningExport() } : nil
+        )
         .interactiveDismissDisabled(session.shouldBlockDismiss || isSavingBeforeClose)
         .background(SheetDismissAttemptObserver { attemptClose() })
         .confirmationDialog(
@@ -490,10 +530,17 @@ struct ToolWorkspaceSheet: View {
 }
 
 struct MeshBackdropView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let isDark = colorScheme == .dark
         ZStack {
             LinearGradient(
-                colors: [
+                colors: isDark ? [
+                    Color(red: 0.07, green: 0.08, blue: 0.14),
+                    Color(red: 0.11, green: 0.09, blue: 0.17),
+                    Color(red: 0.13, green: 0.10, blue: 0.14)
+                ] : [
                     Color(red: 0.86, green: 0.93, blue: 1.0),
                     Color(red: 0.95, green: 0.88, blue: 0.98),
                     Color(red: 0.99, green: 0.93, blue: 0.86)
@@ -502,15 +549,22 @@ struct MeshBackdropView: View {
                 endPoint: .bottomTrailing
             )
             Circle()
-                .fill(Color.cyan.opacity(0.35))
+                .fill(Color.cyan.opacity(isDark ? 0.18 : 0.35))
                 .frame(width: 260, height: 260)
-                .blur(radius: 60)
+                .blur(radius: isDark ? 75 : 60)
                 .offset(x: -110, y: -220)
             Circle()
-                .fill(Color.orange.opacity(0.30))
+                .fill(Color.orange.opacity(isDark ? 0.16 : 0.30))
                 .frame(width: 280, height: 280)
-                .blur(radius: 70)
+                .blur(radius: isDark ? 80 : 70)
                 .offset(x: 120, y: 180)
+            if isDark {
+                Circle()
+                    .fill(Color.purple.opacity(0.14))
+                    .frame(width: 240, height: 240)
+                    .blur(radius: 75)
+                    .offset(x: 80, y: -80)
+            }
         }
     }
 }

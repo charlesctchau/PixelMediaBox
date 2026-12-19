@@ -1,22 +1,44 @@
 import SwiftUI
 
+// Adaptive subtle fills for chips, rows, and active pills on glass surfaces
+extension Color {
+    static func glassChipFill(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.22)
+    }
+
+    static func glassRowFill(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.14)
+    }
+
+    static func glassSelectedPill(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.20) : Color.white.opacity(0.50)
+    }
+
+    static func glassTrackFill(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.35)
+    }
+}
+
 // iOS Glassmorphism Card Modifier
 struct iOSGlassCard: ViewModifier {
     var cornerRadius: CGFloat = 24
     var tintColor: Color = .white
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+        let tintOpacity: Double = isDark ? (tintColor == .white ? 0.05 : 0.12) : 0.08
         content
             .background(.ultraThinMaterial)
-            .background(tintColor.opacity(0.08))
+            .background(tintColor.opacity(tintOpacity))
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(0.65),
-                                Color.white.opacity(0.15),
+                                Color.white.opacity(isDark ? 0.24 : 0.65),
+                                Color.white.opacity(isDark ? 0.07 : 0.15),
                                 Color.clear
                             ],
                             startPoint: .topLeading,
@@ -25,7 +47,7 @@ struct iOSGlassCard: ViewModifier {
                         lineWidth: 1.2
                     )
             )
-            .shadow(color: Color.black.opacity(0.15), radius: 12, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(isDark ? 0.42 : 0.15), radius: 12, x: 0, y: 6)
     }
 }
 
@@ -42,8 +64,11 @@ struct PixelSpriteView: View {
     var pixelSize: CGFloat = 4
     var animated: Bool = false
 
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        if animated {
+        if animated && animationsEnabled && !reduceMotion {
             // Sprite-style idle: hop one pixel and squash, stepped at a low frame rate.
             TimelineView(.periodic(from: .now, by: 0.18)) { context in
                 let phase = abs(grid.joined().hashValue) % 8
@@ -261,4 +286,17 @@ enum PixelIconType {
         "C": Color(red: 0.20, green: 0.78, blue: 0.98),
         "P": Color(red: 0.72, green: 0.42, blue: 0.98)
     ]
+
+    /// Adapts dark outline/silhouette ink for readability on dark glass surfaces.
+    func palette(for colorScheme: ColorScheme) -> [Character: Color] {
+        guard colorScheme == .dark else { return Self.defaultPalette }
+        var p = Self.defaultPalette
+        switch self {
+        case .scissors, .cropFrame:
+            p["B"] = Color(red: 0.90, green: 0.94, blue: 1.0)
+        default:
+            p["B"] = Color(red: 0.36, green: 0.42, blue: 0.56)
+        }
+        return p
+    }
 }

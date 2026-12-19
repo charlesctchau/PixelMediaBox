@@ -8,14 +8,23 @@ struct AnimatedPixelIcon: View {
     let icon: PixelIconType
     var pixelSize: CGFloat = 4
 
-    private var palette: [Character: Color] { PixelIconType.defaultPalette }
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
+
+    private var palette: [Character: Color] { icon.palette(for: colorScheme) }
     private var grid: [String] { icon.grid }
     private var side: CGFloat { CGFloat(grid.first?.count ?? 12) * pixelSize }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            content(t)
+        if animationsEnabled && !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                content(t)
+                    .frame(width: side, height: CGFloat(grid.count) * pixelSize)
+            }
+        } else {
+            sprite(grid)
                 .frame(width: side, height: CGFloat(grid.count) * pixelSize)
         }
     }
@@ -141,13 +150,19 @@ struct AnimatedPixelIcon: View {
 struct SquashStretch: ViewModifier {
     var speed: Double = 3.2
     var phase: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
 
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate * speed + phase
-            let s = sin(t)
-            let squash = s > 0 ? s * s : 0   // brief press, then rest
-            content.scaleEffect(x: 1 + 0.12 * squash, y: 1 - 0.16 * squash, anchor: .bottom)
+        if animationsEnabled && !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate * speed + phase
+                let s = sin(t)
+                let squash = s > 0 ? s * s : 0   // brief press, then rest
+                content.scaleEffect(x: 1 + 0.12 * squash, y: 1 - 0.16 * squash, anchor: .bottom)
+            }
+        } else {
+            content
         }
     }
 }

@@ -38,11 +38,17 @@ final class LoopingPlayerModel: ObservableObject {
         player.isMuted = true
     }
 
-    /// Plays at the requested rate; fast rates need canPlayFastForward on the current item.
+    /// Plays at the requested rate; supports slow-mo (0.25x+) and fast-forward (up to 32x).
     func play(rate: Double) {
         let canFast = player.currentItem?.canPlayFastForward ?? false
-        let r = Float(canFast ? min(rate, 32) : min(rate, 2))
-        player.defaultRate = max(0.5, r)
+        let canSlow = player.currentItem?.canPlaySlowForward ?? true
+        let r: Float
+        if rate < 1.0 {
+            r = Float(canSlow ? max(0.25, rate) : max(0.5, rate))
+        } else {
+            r = Float(canFast ? min(rate, 32) : min(rate, 2))
+        }
+        player.defaultRate = r
         player.play()
     }
 
@@ -69,8 +75,8 @@ struct LivePreviewCard: View {
                     .foregroundStyle(isResult ? .green : .primary)
                 Text(isResult ? L("輸出結果預覽（尚未儲存，請到下方選擇）") : label).font(.caption.bold())
                 Spacer()
-                if rate != 1 && !isResult {
-                    Text(L("%@x 即時預覽", "\(Int(rate))"))
+                if !SpeedFormat.matches(rate, 1.0) && !isResult {
+                    Text(L("%@x 即時預覽", "\(SpeedFormat.valueString(rate))"))
                         .font(.system(.caption2, design: .monospaced)).bold()
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.orange.opacity(0.25))
@@ -162,6 +168,10 @@ struct CropGuideOverlay: View {
 struct BusyProgressPanel: View {
     let progress: Double?
     let colors: [Color]
+    var onCancel: (() -> Void)? = nil
+
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let quips = [
         L("BananaTheSecond 正在全力加工中…"),
@@ -171,13 +181,15 @@ struct BusyProgressPanel: View {
         L("快好了…BananaTheSecond 在擦汗")
     ]
 
+    private var reducedMotion: Bool { !animationsEnabled || reduceMotion }
+
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.periodic(from: .now, by: reducedMotion ? 2.5 : (1.0 / 30.0))) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let quip = quips[Int(t / 2.5) % quips.count]
             VStack(spacing: 12) {
                 PixelMascotView(height: 88, fps: 8)
-                    .offset(y: -abs(sin(t * 4)) * 10)   // hop
+                    .offset(y: reducedMotion ? 0 : -abs(sin(t * 4)) * 10)   // hop
 
                 if let progress {
                     Text("\(Int(min(1, max(0, progress)) * 100))%")
@@ -185,13 +197,29 @@ struct BusyProgressPanel: View {
                         .contentTransition(.numericText())
                 }
 
-                StripedProgressBar(progress: progress, colors: colors, phase: t)
+                StripedProgressBar(progress: progress, colors: colors, phase: reducedMotion ? 0 : t)
                     .frame(height: 22)
 
                 Text(quip)
                     .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
-                    .animation(.easeInOut, value: quip)
+                    .multilineTextAlignment(.center)
+
+                if let onCancel {
+                    Button {
+                        HapticFeedback.impact(.light)
+                        onCancel()
+                    } label: {
+                        Label(L("取消"), systemImage: "xmark.circle.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .iosGlass(cornerRadius: 14, tint: .red)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
             }
             .padding(18)
             .frame(maxWidth: .infinity)
@@ -205,12 +233,13 @@ struct StripedProgressBar: View {
     let progress: Double?
     let colors: [Color]
     let phase: Double
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geo in
             let p = CGFloat(min(1, max(0, progress ?? 1)))
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.35))
+                Capsule().fill(Color.glassTrackFill(for: colorScheme))
                 ZStack {
                     LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
                     Canvas { ctx, size in
@@ -243,22 +272,32 @@ struct StripedProgressBar: View {
 struct PixelMascotView: View {
     var height: CGFloat = 48
     var fps: Double = 6
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / fps)) { context in
-            let tick = Int(context.date.timeIntervalSinceReferenceDate * fps)
-            let bob: [CGFloat] = [0, -1, -2, -1]
-            // One sprite pixel in points, so the bob moves in whole pixels.
-            let unit = height / 34
-            let frame: String = (tick % 24 == 0)
-                ? "PixelBananaBlink"
-                : ((tick / 4) % 2 == 0 ? "PixelBanana" : "PixelBananaWave")
-            Image(frame)
+        if animationsEnabled && !reduceMotion {
+            TimelineView(.periodic(from: .now, by: 1.0 / fps)) { context in
+                let tick = Int(context.date.timeIntervalSinceReferenceDate * fps)
+                let bob: [CGFloat] = [0, -1, -2, -1]
+                // One sprite pixel in points, so the bob moves in whole pixels.
+                let unit = height / 34
+                let frame: String = (tick % 24 == 0)
+                    ? "PixelBananaBlink"
+                    : ((tick / 4) % 2 == 0 ? "PixelBanana" : "PixelBananaWave")
+                Image(frame)
+                    .resizable()
+                    .interpolation(.none)
+                    .scaledToFit()
+                    .frame(height: height)
+                    .offset(y: bob[tick % bob.count] * unit)
+            }
+        } else {
+            Image("PixelBanana")
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()
                 .frame(height: height)
-                .offset(y: bob[tick % bob.count] * unit)
         }
     }
 }
@@ -277,14 +316,17 @@ struct BusyStateKey: PreferenceKey {
     }
 }
 
-extension View {
-    /// Shows the busy panel floating in the center of this view while any child reports work.
-    func floatingBusyOverlay(onClose: (() -> Void)? = nil) -> some View {
-        overlayPreferenceValue(BusyStateKey.self) { state in
+private struct FloatingBusyOverlayModifier: ViewModifier {
+    var onClose: (() -> Void)?
+    var onCancel: (() -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(BusyStateKey.self) { state in
             if let state {
                 ZStack {
-                    Color.black.opacity(0.25).ignoresSafeArea()
-                    BusyProgressPanel(progress: state.progress, colors: state.colors)
+                    Color.black.opacity(colorScheme == .dark ? 0.55 : 0.25).ignoresSafeArea()
+                    BusyProgressPanel(progress: state.progress, colors: state.colors, onCancel: onCancel)
                         .padding(.horizontal, 32)
                     if let onClose {
                         VStack {
@@ -304,6 +346,13 @@ extension View {
                 .transition(.opacity)
             }
         }
+    }
+}
+
+extension View {
+    /// Shows the busy panel floating in the center of this view while any child reports work.
+    func floatingBusyOverlay(onClose: (() -> Void)? = nil, onCancel: (() -> Void)? = nil) -> some View {
+        modifier(FloatingBusyOverlayModifier(onClose: onClose, onCancel: onCancel))
     }
 }
 

@@ -48,7 +48,7 @@ struct ResultReviewCard: View {
         switch kind {
         case .video:
             return [
-                (.speed, L("縮時與變速"), "hare.fill"),
+                (.speed, L("縮時・慢動作・變速"), "hare.fill"),
                 (.compress, L("影片體積壓縮"), "arrow.down.right.and.arrow.up.left"),
                 (.cropRotate, L("畫面裁切旋轉"), "crop.rotate"),
                 (.audioGif, L("提取音訊 / GIF"), "waveform"),
@@ -209,14 +209,17 @@ struct ResultReviewCard: View {
                 saved = true
                 session.markResultHandled()
                 successToken += 1
+                HapticFeedback.notify(.success)
             } catch {
                 saveError = error.localizedDescription
+                HapticFeedback.notify(.error)
             }
             saving = false
         }
     }
 
     private func discard() {
+        HapticFeedback.notify(.warning)
         for u in outputs { try? FileManager.default.removeItem(at: u) }
         session.clearResult()
         onDiscard?()
@@ -269,6 +272,7 @@ struct ResultPreviewView: View {
     let outputs: [URL]
     let kind: OutputKind
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var fullScreenItem: FullScreenPreviewItem?
 
     var body: some View {
@@ -330,7 +334,7 @@ struct ResultPreviewView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .background(Color.black.opacity(0.06))
+        .background(colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .fullScreenCover(item: $fullScreenItem) { item in
             FullScreenPreviewSheet(item: item)
@@ -402,6 +406,7 @@ struct PDFPreview: UIViewRepresentable {
         let v = PDFView()
         v.autoScales = true
         v.displayMode = .singlePageContinuous
+        v.backgroundColor = .clear
         v.document = PDFDocument(url: url)
         return v
     }

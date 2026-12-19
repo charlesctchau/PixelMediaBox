@@ -1,4 +1,80 @@
 import Foundation
+import SwiftUI
+import UIKit
+
+// MARK: - App-wide appearance & feedback preferences
+
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system = "跟隨系統"
+    case light = "淺色"
+    case dark = "深色"
+
+    var id: String { rawValue }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.stars.fill"
+        }
+    }
+}
+
+enum AppSettings {
+    static let appearance = "pmb.app.appearance"
+    static let hapticsEnabled = "pmb.app.hapticsEnabled"
+    static let animationsEnabled = "pmb.app.animationsEnabled"
+
+    static var isHapticsEnabled: Bool {
+        if UserDefaults.standard.object(forKey: hapticsEnabled) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: hapticsEnabled)
+    }
+
+    static var isAnimationsEnabled: Bool {
+        if UserDefaults.standard.object(forKey: animationsEnabled) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: animationsEnabled)
+    }
+
+    static func resetAll() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: appearance)
+        defaults.removeObject(forKey: hapticsEnabled)
+        defaults.removeObject(forKey: animationsEnabled)
+    }
+}
+
+@MainActor
+enum HapticFeedback {
+    static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        guard AppSettings.isHapticsEnabled else { return }
+        let gen = UIImpactFeedbackGenerator(style: style)
+        gen.impactOccurred()
+    }
+
+    static func selection() {
+        guard AppSettings.isHapticsEnabled else { return }
+        let gen = UISelectionFeedbackGenerator()
+        gen.selectionChanged()
+    }
+
+    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        guard AppSettings.isHapticsEnabled else { return }
+        let gen = UINotificationFeedbackGenerator()
+        gen.notificationOccurred(type)
+    }
+}
 
 // MARK: - Per-tool @AppStorage keys, validation, and global reset
 
@@ -8,6 +84,7 @@ enum ToolSettings {
     static let speedAudioMode = "pmb.speed.audioMode"
     static let speedFPS = "pmb.speed.fps"
     static let speedLockedTarget = "pmb.speed.lockedTarget"
+    static let speedReverse = "pmb.speed.reverse"
 
     // Compress tool
     static let compressPreset = "pmb.compress.preset"
@@ -37,7 +114,7 @@ enum ToolSettings {
     static let pdfScanEnhance = "pmb.pdf.scanEnhance"
 
     static let allKeys: [String] = [
-        speedMultiplier, speedAudioMode, speedFPS, speedLockedTarget,
+        speedMultiplier, speedAudioMode, speedFPS, speedLockedTarget, speedReverse,
         compressPreset, compressCodec,
         cropAspect,
         audioGifMode, audioGifWidth, audioGifFPS,
@@ -46,12 +123,13 @@ enum ToolSettings {
         pdfLayout, pdfScanEnhance
     ]
 
-    /// Removes all saved tool preferences so every tool falls back to its default values.
+    /// Removes all saved tool and app preferences so everything falls back to defaults.
     static func resetAll() {
         let defaults = UserDefaults.standard
         for key in allKeys {
             defaults.removeObject(forKey: key)
         }
+        AppSettings.resetAll()
     }
 
     // MARK: - Clamping helpers

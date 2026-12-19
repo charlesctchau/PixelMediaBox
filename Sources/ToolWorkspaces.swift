@@ -10,6 +10,7 @@ struct SpeedWorkspaceView: View {
     let tool: PixelToolItem
     var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var didLoadInitial = false
@@ -17,6 +18,7 @@ struct SpeedWorkspaceView: View {
     @State private var isLoadingPick = false
     @State private var elapsedSeconds = 0
     @State private var sourceDuration: Double?
+    @State private var sourceNominalFPS: Double?
     @State private var bgmURL: URL?
     @State private var showBGMImporter = false
 
@@ -24,6 +26,7 @@ struct SpeedWorkspaceView: View {
     @AppStorage(ToolSettings.speedFPS) private var targetFPS: Int = 30
     @AppStorage(ToolSettings.speedAudioMode) private var audioModeRaw: String = AudioMode.pitchCorrected.rawValue
     @AppStorage(ToolSettings.speedLockedTarget) private var lockedTarget: Int = 0
+    @AppStorage(ToolSettings.speedReverse) private var isReversed: Bool = false
 
     @State private var isExporting = false
     @State private var exportTask: Task<Void, Never>?
@@ -38,23 +41,28 @@ struct SpeedWorkspaceView: View {
 
     private var canExport: Bool {
         guard sourceURL != nil, !isExporting else { return false }
-        if audioMode == .customBGM { return bgmURL != nil }
+        if !isReversed && audioMode == .customBGM { return bgmURL != nil }
         return true
     }
 
-    private var manualSpeedBinding: Binding<Double> {
+    private var logSpeedBinding: Binding<Double> {
         Binding(
-            get: { speedMultiplier },
-            set: { newVal in
-                speedMultiplier = newVal
+            get: { SpeedFormat.toSlider(speedMultiplier) },
+            set: { newPos in
+                speedMultiplier = SpeedFormat.fromSlider(newPos)
                 lockedTarget = 0
             }
         )
     }
 
+    private var showSlowMoFPSHint: Bool {
+        guard speedMultiplier < 1.0, let fps = sourceNominalFPS, fps > 0 else { return false }
+        return fps <= 60.5
+    }
+
     private var outputDurationText: String? {
         guard let d = sourceDuration else { return nil }
-        return String(format: L("原片 %.1f 秒 → 輸出約 %.1f 秒"), d, d / speedMultiplier)
+        return String(format: L("原片 %.1f 秒 → 輸出約 %.1f 秒"), d, d / max(SpeedFormat.minSpeed, speedMultiplier))
     }
 
     var body: some View {
@@ -100,27 +108,48 @@ struct SpeedWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(L("縮時速度倍率")).font(.headline)
+                    Text(L("速度倍率")).font(.headline)
                     Spacer()
-                    Text("\(Int(speedMultiplier))x")
+                    Text(SpeedFormat.label(speedMultiplier))
                         .font(.system(.title3, design: .monospaced)).bold()
                         .foregroundStyle(.orange)
                 }
 
-                Slider(value: manualSpeedBinding, in: 1...64, step: 1).tint(.orange)
-
-                HStack(spacing: 8) {
-                    ForEach([2, 4, 8, 16, 32, 64], id: \.self) { preset in
-                        Button("\(preset)x") {
-                            speedMultiplier = Double(preset)
-                            lockedTarget = 0
-                        }
-                            .font(.system(.caption, design: .monospaced)).bold()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(Int(speedMultiplier) == preset ? Color.orange.opacity(0.35) : Color.white.opacity(0.2))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(spacing: 4) {
+                    Slider(value: logSpeedBinding, in: SpeedFormat.minLog...SpeedFormat.maxLog).tint(.orange)
+                    HStack {
+                        Text("0.25x")
+                        Spacer()
+                        Text("1x")
+                        Spacer()
+                        Text("4x")
+                        Spacer()
+                        Text("16x")
+                        Spacer()
+                        Text("64x")
                     }
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                }
+
+                VStack(spacing: 8) {
+                    presetRow(SpeedFormat.slowPresets)
+                    presetRow(SpeedFormat.fastPresets)
+                }
+
+                if showSlowMoFPSHint {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundStyle(.orange)
+                        Text(L("一般影片慢放會略顯卡頓，用 iPhone 慢動作（120/240fps）拍攝效果最好"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
 
                 PredictedDurationPanel(
@@ -130,39 +159,65 @@ struct SpeedWorkspaceView: View {
                 )
 
                 Divider()
+                Toggle(isOn: $isReversed) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label(L("倒轉播放"), systemImage: "backward.fill")
+                            .font(.headline)
+                        Text(L("可與慢動作或加速同時使用（倒轉時會自動靜音）"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(.orange)
+                .onChange(of: isReversed) { _, _ in HapticFeedback.selection() }
+
+                Divider()
                 Text(L("音軌處理模式")).font(.headline)
 
-                ForEach(AudioMode.allCases) { mode in
-                    Button { audioModeRaw = mode.rawValue } label: {
-                        HStack {
-                            Image(systemName: audioMode == mode ? "largecircle.fill.circle" : "circle")
-                                .foregroundStyle(audioMode == mode ? .orange : .secondary)
-                            Text(L(mode.rawValue)).font(.subheadline)
-                            Spacer()
-                        }
-                        .padding(10)
-                        .background(audioMode == mode ? Color.orange.opacity(0.18) : Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
+                if isReversed {
+                    Text(L("倒轉播放時音軌會自動靜音。"))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
 
-                if (audioMode == .pitchCorrected || audioMode == .keepFast) && speedMultiplier > SpeedEngine.maxPitchCorrectedSpeed {
-                    Text(L("原聲最高支援 32x，超過時輸出會自動靜音。"))
-                        .font(.caption).foregroundStyle(.orange)
-                }
-
-                if audioMode == .customBGM {
-                    Button { showBGMImporter = true } label: {
-                        Label(bgmURL?.lastPathComponent ?? L("選擇音樂檔案…"), systemImage: "music.note")
-                            .font(.subheadline)
-                            .frame(maxWidth: .infinity)
+                VStack(spacing: 8) {
+                    ForEach(AudioMode.allCases) { mode in
+                        Button {
+                            audioModeRaw = mode.rawValue
+                            HapticFeedback.selection()
+                        } label: {
+                            HStack {
+                                Image(systemName: audioMode == mode ? "largecircle.fill.circle" : "circle")
+                                    .foregroundStyle(audioMode == mode ? .orange : .secondary)
+                                Text(L(mode.rawValue)).font(.subheadline)
+                                Spacer()
+                            }
                             .padding(10)
-                            .background(Color.purple.opacity(0.18))
+                            .background(audioMode == mode ? Color.orange.opacity(0.18) : Color.glassRowFill(for: colorScheme))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+
+                    if !isReversed && (audioMode == .pitchCorrected || audioMode == .keepFast) && speedMultiplier > SpeedEngine.maxPitchCorrectedSpeed {
+                        Text(L("原聲最高支援 32x，超過時輸出會自動靜音。"))
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+
+                    if !isReversed && audioMode == .customBGM {
+                        Button { showBGMImporter = true } label: {
+                            Label(bgmURL?.lastPathComponent ?? L("選擇音樂檔案…"), systemImage: "music.note")
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity)
+                                .padding(10)
+                                .background(Color.purple.opacity(0.18))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .opacity(isReversed ? 0.45 : 1.0)
+                .allowsHitTesting(!isReversed)
 
                 Divider()
                 HStack {
@@ -183,7 +238,7 @@ struct SpeedWorkspaceView: View {
 
             ActionGradientButton(
                 title: isExporting ? (progress < 0.01 ? L("準備中… 已過 %@ 秒", "\(elapsedSeconds)") : L("處理中 %@% ・ 已過 %@ 秒", "\(Int(progress * 100))", "\(elapsedSeconds)")) : L("啟動本機硬體加速輸出"),
-                icon: "cpu.fill",
+                icon: isReversed ? "backward.fill" : "cpu.fill",
                 colors: [.orange, .pink],
                 isBusy: isExporting,
                 isEnabled: canExport,
@@ -210,8 +265,29 @@ struct SpeedWorkspaceView: View {
         }
     }
 
+    private func presetRow(_ presets: [Double]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(presets, id: \.self) { preset in
+                let isSelected = SpeedFormat.matches(speedMultiplier, preset)
+                Button(SpeedFormat.label(preset)) {
+                    speedMultiplier = preset
+                    lockedTarget = 0
+                    HapticFeedback.selection()
+                }
+                .font(.system(.caption, design: .monospaced)).bold()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.orange.opacity(0.35) : Color.glassChipFill(for: colorScheme))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     private func clampSettings() {
-        speedMultiplier = ToolSettings.clamp(speedMultiplier, to: 1...64, step: 1)
+        speedMultiplier = SpeedFormat.clamp(speedMultiplier)
         targetFPS = ToolSettings.clampOption(targetFPS, allowed: [24, 30, 60], fallback: 30)
         audioModeRaw = ToolSettings.clampEnum(audioModeRaw, fallback: AudioMode.pitchCorrected).rawValue
         lockedTarget = ToolSettings.clampOption(lockedTarget, allowed: [0, 15, 30, 60, 90], fallback: 0)
@@ -245,10 +321,17 @@ struct SpeedWorkspaceView: View {
         if let old = sourceURL, old != url { try? FileManager.default.removeItem(at: old) }
         sourceURL = url
         do {
-            let d = try await AVURLAsset(url: url).load(.duration)
+            let asset = AVURLAsset(url: url)
+            let d = try await asset.load(.duration)
             sourceDuration = d.seconds
-            if lockedTarget > 0, d.seconds > 0 {
-                let needed = max(1.0, min(64.0, (d.seconds / Double(lockedTarget)).rounded(.up)))
+            if let vTrack = try await asset.loadTracks(withMediaType: .video).first {
+                let nominal = try await vTrack.load(.nominalFrameRate)
+                sourceNominalFPS = nominal > 0 ? Double(nominal) : nil
+            } else {
+                sourceNominalFPS = nil
+            }
+            if lockedTarget > 0, d.seconds > 0,
+               let needed = SpeedFormat.speedForTarget(sourceDuration: d.seconds, targetSeconds: Double(lockedTarget)) {
                 speedMultiplier = needed
             }
         } catch {
@@ -286,21 +369,23 @@ struct SpeedWorkspaceView: View {
         resultMessage = nil
         errorMessage = nil
         outputURL = nil
-        let speed = speedMultiplier, fps = targetFPS, mode = audioMode, bgm = bgmURL
+        let speed = speedMultiplier, fps = targetFPS, mode = audioMode, bgm = bgmURL, reverse = isReversed
 
         let task = Task {
             do {
                 let out = try await SpeedEngine.export(
-                    source: src, bgm: bgm, speed: speed, fps: fps, audioMode: mode
+                    source: src, bgm: bgm, speed: speed, fps: fps, audioMode: mode, reverse: reverse
                 ) { p in
                     Task { @MainActor in progress = p }
                 }
                 outputURL = out
                 resultMessage = L("完成（%@），請預覽後選擇儲存", "\(FormatHelper.fileSizeString(url: out))")
+                HapticFeedback.notify(.success)
             } catch is CancellationError {
                 // User cancelled export.
             } catch {
                 errorMessage = error.localizedDescription
+                HapticFeedback.notify(.error)
             }
             ticker.cancel()
             isExporting = false
@@ -322,6 +407,7 @@ struct TrimMergeWorkspaceView: View {
     let tool: PixelToolItem
     var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var didLoadInitial = false
@@ -414,7 +500,7 @@ struct TrimMergeWorkspaceView: View {
                             }
                         }
                         .padding(12)
-                        .background(Color.white.opacity(0.2))
+                        .background(Color.glassChipFill(for: colorScheme))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                 }
@@ -524,6 +610,7 @@ struct VideoCompressWorkspaceView: View {
     let tool: PixelToolItem
     var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var didLoadInitial = false
@@ -606,7 +693,7 @@ struct VideoCompressWorkspaceView: View {
                             Spacer()
                         }
                         .padding(10)
-                        .background(codec == opt ? Color.green.opacity(0.18) : Color.white.opacity(0.12))
+                        .background(codec == opt ? Color.green.opacity(0.18) : Color.glassRowFill(for: colorScheme))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
@@ -623,7 +710,7 @@ struct VideoCompressWorkspaceView: View {
                             Spacer()
                         }
                         .padding(10)
-                        .background(quality == preset ? Color.green.opacity(0.18) : Color.white.opacity(0.12))
+                        .background(quality == preset ? Color.green.opacity(0.18) : Color.glassRowFill(for: colorScheme))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
@@ -719,6 +806,7 @@ struct VideoTransformWorkspaceView: View {
     let tool: PixelToolItem
     var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var didLoadInitial = false
@@ -795,7 +883,7 @@ struct VideoTransformWorkspaceView: View {
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(aspect == item ? Color.cyan.opacity(0.32) : Color.white.opacity(0.18))
+                            .background(aspect == item ? Color.cyan.opacity(0.32) : Color.glassChipFill(for: colorScheme))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                             .buttonStyle(.plain)
                     }
@@ -903,6 +991,7 @@ struct AudioGifExtractWorkspaceView: View {
     let tool: PixelToolItem
     var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var didLoadInitial = false
@@ -976,7 +1065,7 @@ struct AudioGifExtractWorkspaceView: View {
                             Spacer()
                         }
                         .padding(10)
-                        .background(mode == opt ? Color.purple.opacity(0.18) : Color.white.opacity(0.12))
+                        .background(mode == opt ? Color.purple.opacity(0.18) : Color.glassRowFill(for: colorScheme))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
@@ -1825,7 +1914,10 @@ struct ActionGradientButton: View {
     }
 
     private var mainButton: some View {
-        Button(action: action) {
+        Button {
+            HapticFeedback.impact(.medium)
+            action()
+        } label: {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     if isBusy {
@@ -1887,15 +1979,15 @@ struct PredictedDurationPanel: View {
     let sourceDuration: Double?
     @Binding var speed: Double
     @Binding var lockedTarget: Int
+    @Environment(\.colorScheme) private var colorScheme
 
     private let targets: [(seconds: Double, label: String)] = [
         (15, "15s"), (30, "30s"), (60, "60s"), (90, "90s")
     ]
-    private let maxSpeed: Double = 64
 
     private var predicted: Double? {
         guard let d = sourceDuration, d > 0 else { return nil }
-        return d / max(1, speed)
+        return d / max(SpeedFormat.minSpeed, speed)
     }
 
     static func format(_ seconds: Double) -> String {
@@ -1904,11 +1996,10 @@ struct PredictedDurationPanel: View {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
-    /// Smallest whole-number speed that makes the output fit the target.
+    /// Clean speed that fits the output within the target duration (supports slow-mo and speed-up).
     private func speedFor(_ target: Double) -> Double? {
         guard let d = sourceDuration, d > 0 else { return nil }
-        let s = max(1, (d / target).rounded(.up))
-        return s <= maxSpeed ? s : nil
+        return SpeedFormat.speedForTarget(sourceDuration: d, targetSeconds: target)
     }
 
     var body: some View {
@@ -1948,7 +2039,7 @@ struct PredictedDurationPanel: View {
             }
 
             if let d = sourceDuration {
-                Text(L("原片 %@ ÷ %@x", "\(Self.format(d))", "\(Int(speed))"))
+                Text(L("原片 %@ ÷ %@x", "\(Self.format(d))", "\(SpeedFormat.valueString(speed))"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -1966,6 +2057,7 @@ struct PredictedDurationPanel: View {
                         let s = speedFor(t.seconds)
                         Button {
                             if let s {
+                                HapticFeedback.selection()
                                 withAnimation(.snappy) {
                                     speed = s
                                     lockedTarget = Int(t.seconds)
@@ -1981,13 +2073,13 @@ struct PredictedDurationPanel: View {
                                     }
                                     Text(t.label).font(.system(.caption, design: .monospaced)).bold()
                                 }
-                                Text(s.map { "\(Int($0))x" } ?? L("太長"))
+                                Text(s.map { SpeedFormat.label($0) } ?? L("太長"))
                                     .font(.system(size: 9, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
-                            .background(isLocked ? Color.orange.opacity(0.32) : (fits ? Color.green.opacity(0.25) : Color.white.opacity(0.2)))
+                            .background(isLocked ? Color.orange.opacity(0.32) : (fits ? Color.green.opacity(0.25) : Color.glassChipFill(for: colorScheme)))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
@@ -2009,13 +2101,14 @@ struct TargetTimeline: View {
     let predicted: Double
     let targets: [Double]
     private let scaleMax: Double = 120
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
             let x = { (sec: Double) -> CGFloat in CGFloat(min(sec, scaleMax) / scaleMax) * w }
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.35)).frame(height: 6)
+                Capsule().fill(Color.glassTrackFill(for: colorScheme)).frame(height: 6)
                 Capsule()
                     .fill(LinearGradient(colors: [.green, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(6, x(predicted)), height: 6)

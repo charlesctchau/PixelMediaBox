@@ -11,6 +11,7 @@ set -e
 cd "$(dirname "$0")"
 BUNDLE_ID="com.charleschau.pixelmediabox"
 OUT="${OUT:-$HOME/Desktop/AppStoreShots}"
+APPEARANCE="${APPEARANCE:-}"
 DEVICES=("iPhone 17 Pro Max" "iPad Pro 13-inch (M5)")
 if [ $# -gt 0 ]; then LANGS=("$@"); else LANGS=(zh-Hant en zh-Hans ja ko); fi
 
@@ -65,15 +66,26 @@ for NAME in "${DEVICES[@]}"; do
   ORIG_LANGS=$(xcrun simctl spawn "$UDID" defaults read -g AppleLanguages 2>/dev/null | tr -d '\n' || true)
   ORIG_LOCALE=$(xcrun simctl spawn "$UDID" defaults read -g AppleLocale 2>/dev/null || true)
 
+  if [ -n "$APPEARANCE" ]; then
+    xcrun simctl ui "$UDID" appearance "$APPEARANCE" 2>/dev/null || true
+  fi
+
   for LANG_CODE in "${LANGS[@]}"; do
     set_system_language "$UDID" "($LANG_CODE)" "$(region_for "$LANG_CODE")"
+    if [ -n "$APPEARANCE" ]; then
+      xcrun simctl ui "$UDID" appearance "$APPEARANCE" 2>/dev/null || true
+    fi
 
     shoot() { # $1 file suffix, rest = extra launch args
       local suffix="$1"; shift
       local file="$OUT/$LANG_CODE/${TAG}_${suffix}.png"
+      local extra=()
+      if [ -n "$APPEARANCE" ]; then
+        extra+=(-PMB_APPEARANCE "$APPEARANCE")
+      fi
       xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
       xcrun simctl launch "$UDID" "$BUNDLE_ID" \
-        -AppleLanguages "($LANG_CODE)" -AppleLocale "$LANG_CODE" "$@" >/dev/null
+        -AppleLanguages "($LANG_CODE)" -AppleLocale "$LANG_CODE" "${extra[@]}" "$@" >/dev/null
       sleep 5
       xcrun simctl io "$UDID" screenshot "$file" >/dev/null
       echo "saved $file"
@@ -88,7 +100,14 @@ for NAME in "${DEVICES[@]}"; do
     shoot 2_speed -PMB_OPEN_TOOL speed
     shoot 3_cropRotate -PMB_OPEN_TOOL cropRotate
     shoot 4_about -PMB_OPEN_ABOUT YES
+    if [ "${INCLUDE_SETTINGS:-0}" = "1" ]; then
+      shoot 5_settings -PMB_OPEN_SETTINGS YES
+    fi
   done
+
+  if [ -n "$APPEARANCE" ]; then
+    xcrun simctl ui "$UDID" appearance light 2>/dev/null || true
+  fi
 
   if [ -n "$ORIG_LANGS" ] && [ -n "$ORIG_LOCALE" ]; then
     set_system_language "$UDID" "$ORIG_LANGS" "$ORIG_LOCALE"

@@ -1,8 +1,19 @@
 import SwiftUI
+import UIKit
 
 @main
 struct PixelMediaBoxApp: App {
+    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppAppearance.system.rawValue
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled: Bool = true
     @State private var showSplash = true
+
+    private var preferredScheme: ColorScheme? {
+        if let override = UserDefaults.standard.string(forKey: "PMB_APPEARANCE")?.lowercased() {
+            if override == "dark" { return .dark }
+            if override == "light" { return .light }
+        }
+        return ToolSettings.clampEnum(appearanceRaw, fallback: AppAppearance.system).colorScheme
+    }
 
     init() {
         // Clear leftovers in tmp off the main thread so large old exports never delay launch.
@@ -25,29 +36,42 @@ struct PixelMediaBoxApp: App {
                         .zIndex(1)
                 }
             }
-            .preferredColorScheme(.light) // Pastel backdrop is optimized for light mode
+            .preferredColorScheme(preferredScheme)
             .task {
-                try? await Task.sleep(nanoseconds: 1_600_000_000)
-                withAnimation(.easeOut(duration: 0.4)) { showSplash = false }
+                let reduced = !animationsEnabled || UIAccessibility.isReduceMotionEnabled
+                let delayNs: UInt64 = reduced ? 450_000_000 : 1_600_000_000
+                try? await Task.sleep(nanoseconds: delayNs)
+                withAnimation(.easeOut(duration: reduced ? 0.2 : 0.4)) { showSplash = false }
             }
         }
     }
 }
 
-/// White splash with drifting pixel particles; logo position matches the static launch screen.
+/// Adaptive splash with drifting pixel particles; logo position matches the static launch screen.
 struct SplashView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
     @State private var appear = false
+
+    private var reducedMotion: Bool { !animationsEnabled || reduceMotion }
+
+    private var backdropColor: Color {
+        colorScheme == .dark ? Color(red: 0.08, green: 0.09, blue: 0.13) : .white
+    }
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
-            PixelParticleField().ignoresSafeArea()
+            backdropColor.ignoresSafeArea()
+            if !reducedMotion {
+                PixelParticleField().ignoresSafeArea()
+            }
             Image("LaunchPixel")
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()
                 .frame(width: 189)   // matches LaunchLogo @1x so launch -> splash has no jump
-                .scaleEffect(appear ? 1.0 : 0.9)
+                .scaleEffect((appear || reducedMotion) ? 1.0 : 0.9)
             VStack(spacing: 6) {
                 Spacer()
                 AnimatedBrandTitle(text: "BANANATHESECOND", size: 24)
@@ -59,11 +83,15 @@ struct SplashView: View {
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
             }
-            .opacity(appear ? 1 : 0)
+            .opacity((appear || reducedMotion) ? 1 : 0)
             .padding(.bottom, 80)
         }
         .onAppear {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { appear = true }
+            if reducedMotion {
+                appear = true
+            } else {
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { appear = true }
+            }
         }
     }
 }
@@ -112,31 +140,52 @@ struct PixelParticleField: View {
 struct AnimatedBrandTitle: View {
     let text: String
     var size: CGFloat = 22
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.animationsEnabled) private var animationsEnabled = true
     @State private var shown = 0
 
+    private var reducedMotion: Bool { !animationsEnabled || reduceMotion }
+
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
+        let sat = colorScheme == .dark ? 0.68 : 0.75
+        let bri = colorScheme == .dark ? 0.96 : 0.85
+
+        if reducedMotion {
             HStack(spacing: 0) {
                 ForEach(Array(text.enumerated()), id: \.offset) { i, ch in
-                    let visible = i < shown
-                    let hue = (Double(i) / Double(max(1, text.count)) + t * 0.15)
-                        .truncatingRemainder(dividingBy: 1)
+                    let hue = Double(i) / Double(max(1, text.count))
                     Text(String(ch))
                         .font(.system(size: size, weight: .black, design: .monospaced))
-                        .foregroundStyle(Color(hue: hue, saturation: 0.75, brightness: 0.85))
-                        .scaleEffect(visible ? 1 + 0.06 * sin(t * 4 + Double(i) * 0.6) : 0.2)
-                        .opacity(visible ? 1 : 0)
-                        .animation(.spring(response: 0.35, dampingFraction: 0.5), value: visible)
+                        .foregroundStyle(Color(hue: hue, saturation: sat, brightness: bri))
                 }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-        }
-        .task {
-            for i in 1...text.count {
-                try? await Task.sleep(nanoseconds: 45_000_000)
-                shown = i
+        } else {
+            TimelineView(.animation) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 0) {
+                    ForEach(Array(text.enumerated()), id: \.offset) { i, ch in
+                        let visible = i < shown
+                        let hue = (Double(i) / Double(max(1, text.count)) + t * 0.15)
+                            .truncatingRemainder(dividingBy: 1)
+                        Text(String(ch))
+                            .font(.system(size: size, weight: .black, design: .monospaced))
+                            .foregroundStyle(Color(hue: hue, saturation: sat, brightness: bri))
+                            .scaleEffect(visible ? 1 + 0.06 * sin(t * 4 + Double(i) * 0.6) : 0.2)
+                            .opacity(visible ? 1 : 0)
+                            .animation(.spring(response: 0.35, dampingFraction: 0.5), value: visible)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            }
+            .task {
+                for i in 1...text.count {
+                    try? await Task.sleep(nanoseconds: 45_000_000)
+                    shown = i
+                }
             }
         }
     }

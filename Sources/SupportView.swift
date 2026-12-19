@@ -64,8 +64,18 @@ struct SupportView: View {
     var isFirstTimeCard = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppAppearance.system.rawValue
     @State private var confirmResetSettings = false
     @State private var didResetSettings = false
+
+    private var preferredScheme: ColorScheme? {
+        if let override = UserDefaults.standard.string(forKey: "PMB_APPEARANCE")?.lowercased() {
+            if override == "dark" { return .dark }
+            if override == "light" { return .light }
+        }
+        return ToolSettings.clampEnum(appearanceRaw, fallback: AppAppearance.system).colorScheme
+    }
 
     private var versionText: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-"
@@ -143,6 +153,7 @@ struct SupportView: View {
                 .padding(20)
             }
         }
+        .preferredColorScheme(preferredScheme)
         .confirmationDialog(
             L("要重設所有工具的記憶設定嗎？"),
             isPresented: $confirmResetSettings,
@@ -150,6 +161,7 @@ struct SupportView: View {
         ) {
             Button(L("重設所有設定"), role: .destructive) {
                 ToolSettings.resetAll()
+                HapticFeedback.notify(.success)
                 didResetSettings = true
             }
             Button(L("取消"), role: .cancel) {}
@@ -171,9 +183,12 @@ struct SupportView: View {
     @ViewBuilder
     private func snsTile(_ link: SNSLink) -> some View {
         if let u = URL(string: link.url) {
-            Button { openURL(u) } label: {
+            Button {
+                HapticFeedback.impact(.light)
+                openURL(u)
+            } label: {
                 VStack(spacing: 6) {
-                    PixelSpriteView(grid: link.grid, palette: link.palette, pixelSize: 3.5)
+                    PixelSpriteView(grid: link.grid, palette: link.palette(for: colorScheme), pixelSize: 3.5)
                         .squashStretch(phase: Double(abs(link.id.hashValue % 7)))
                     Text(link.title)
                         .font(.system(.caption2, design: .monospaced)).bold()
@@ -182,7 +197,7 @@ struct SupportView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .iosGlass(cornerRadius: 16, tint: link.tint)
+                .iosGlass(cornerRadius: 16, tint: link.adaptiveTint(for: colorScheme))
             }
             .buttonStyle(.plain)
         }
@@ -200,6 +215,23 @@ struct SNSLink: Identifiable {
     let palette: [Character: Color]
 
     private static let ink = Color(red: 0.12, green: 0.12, blue: 0.16)
+
+    func palette(for colorScheme: ColorScheme) -> [Character: Color] {
+        guard colorScheme == .dark else { return palette }
+        var p = palette
+        // Lift dark outlines in dark mode while keeping badge fills readable.
+        p["K"] = (id == "x")
+            ? Color(red: 0.24, green: 0.26, blue: 0.34)
+            : Color(red: 0.38, green: 0.42, blue: 0.54)
+        return p
+    }
+
+    func adaptiveTint(for colorScheme: ColorScheme) -> Color {
+        if colorScheme == .dark && id == "github" {
+            return .indigo
+        }
+        return tint
+    }
 
     static let all: [SNSLink] = [
         SNSLink(
