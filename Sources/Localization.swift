@@ -204,7 +204,7 @@ private let translations: [String: [String: String]] = [
     "轉 M4A/WAV・高畫質動態 GIF": ["en": "To M4A/WAV · High-quality GIF", "zh-Hans": "转 M4A/WAV・高清动态 GIF", "ja": "M4A/WAV に変換・高画質 GIF アニメ", "ko": "M4A/WAV 변환 · 고화질 GIF"],
     "轉換中 %@%": ["en": "Converting %@%", "zh-Hans": "转换中 %@%", "ja": "変換中 %@%", "ko": "변환 중 %@%"],
     "迷因工廠": ["en": "Meme Factory", "zh-Hans": "迷因工厂", "ja": "ミーム工場", "ko": "밈 공장"],
-    "這個 App 永久免費：0 廣告、0 訂閱、0 追蹤。\n如果它幫到你，訂閱我的 YouTube 或到 GitHub 看看，就是對我最大的支持！": ["en": "This app is free forever: 0 ads, 0 subscriptions, 0 tracking.\nIf it helps you, subscribing to my YouTube or visiting GitHub is the best support!", "zh-Hans": "这个 App 永久免费：0 广告、0 订阅、0 追踪。\n如果它帮到你，订阅我的 YouTube 或到 GitHub 看看，就是对我最大的支持！", "ja": "このアプリはずっと無料：広告ゼロ・サブスクゼロ・トラッキングゼロ。\n役に立ったら、YouTube の登録や GitHub をのぞいてもらえるのが一番の応援です！", "ko": "이 앱은 영원히 무료: 광고 0, 구독 0, 추적 0.\n도움이 됐다면 제 YouTube 구독이나 GitHub 방문이 가장 큰 응원이에요!"],
+    "0 廣告、0 訂閱、0 追蹤，全部功能直接使用。\n如果它幫到你，訂閱我的 YouTube 或到 GitHub 看看，就是對我最大的支持！": ["en": "0 ads, 0 subscriptions, 0 tracking — all features ready to use.\nIf it helps you, subscribing to my YouTube or visiting GitHub is the best support!", "zh-Hans": "0 广告、0 订阅、0 追踪，全部功能直接使用。\n如果它帮到你，订阅我的 YouTube 或到 GitHub 看看，就是对我最大的支持！", "ja": "広告ゼロ・サブスクゼロ・トラッキングゼロ、すべての機能をそのまま使えます。\n役に立ったら、YouTube の登録や GitHub をのぞいてもらえるのが一番の応援です！", "ko": "광고 0, 구독 0, 추적 0 — 모든 기능을 바로 사용할 수 있어요.\n도움이 됐다면 제 YouTube 구독이나 GitHub 방문이 가장 큰 응원이에요!"],
     "選擇 1~10 支影片進行裁切或合併": ["en": "Pick 1–10 videos to trim or merge", "zh-Hans": "选择 1~10 支视频进行裁切或合并", "ja": "1〜10 本の動画を選んでトリミング・結合", "ko": "동영상 1~10개를 골라 자르거나 합치기"],
     "選擇 1~15 張截圖進行拼接或加浮水印": ["en": "Pick 1–15 screenshots to stitch or watermark", "zh-Hans": "选择 1~15 张截屏进行拼接或加浮水印", "ja": "1〜15 枚のスクショを選んでつなげる・透かしを入れる", "ko": "캡처 1~15장을 골라 이어 붙이거나 워터마크 넣기"],
     "選擇影片後會即時計算輸出長度": ["en": "Output length is calculated once you pick a video", "zh-Hans": "选择视频后会即时计算输出长度", "ja": "動画を選ぶと出力の長さをすぐに計算します", "ko": "동영상을 고르면 출력 길이를 바로 계산해요"],
@@ -247,4 +247,8 @@ private let translations: [String: [String: String]] = [
     "目標 %@s（已記住）": ["en": "Target %@s (remembered)", "zh-Hans": "目标 %@s（已记住）", "ja": "目標 %@秒（記憶済み）", "ko": "목표 %@초 (기억됨)"],
     "清除記住的目標長度": ["en": "Clear remembered target length", "zh-Hans": "清除记住的目标长度", "ja": "記憶した目標の長さをクリア", "ko": "기억된 목표 길이 지우기"],
     "全螢幕預覽": ["en": "Full-screen preview", "zh-Hans": "全屏预览", "ja": "フルスクリーンプレビュー", "ko": "전체 화면 미리보기"],
+    "從檔案選擇": ["en": "Choose from Files", "zh-Hans": "从文件选择", "ja": "ファイルから選択", "ko": "파일에서 선택"],
+    "繼續處理 →": ["en": "Continue →", "zh-Hans": "继续处理 →", "ja": "続けて処理 →", "ko": "계속 처리 →"],
+    "傳訊快送": ["en": "Quick Send", "zh-Hans": "传讯快送", "ja": "サクッと送信", "ko": "빠른 전송"],
+    "壓縮中…": ["en": "Compressing…", "zh-Hans": "压缩中…", "ja": "圧縮中…", "ko": "압축 중…"],
 ]

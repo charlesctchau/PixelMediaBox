@@ -13,6 +13,7 @@ final class WorkspaceSession: ObservableObject {
 
     var onDiscard: (() -> Void)?
     var onCancelExport: (() -> Void)?
+    var onChainToTool: ((ToolKind, [URL]) -> Void)?
 
     var shouldBlockDismiss: Bool {
         hasUnsavedResult || isExporting

@@ -31,9 +31,16 @@ enum ToolCategory: String, CaseIterable {
     case photo = "圖片煉金"
 }
 
+struct ActiveToolLaunch: Identifiable {
+    let id = UUID()
+    let tool: PixelToolItem
+    let initialURLs: [URL]
+}
+
 struct ContentView: View {
     @State private var selectedCategory: ToolCategory = .all
-    @State private var activeTool: PixelToolItem?
+    @State private var activeLaunch: ActiveToolLaunch?
+    @State private var pendingLaunch: ActiveToolLaunch?
     @State private var showSupport = false
     @State private var mascotQuote: String = L("0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！")
 
@@ -226,7 +233,7 @@ struct ContentView: View {
                     ) {
                         ForEach(filteredTools) { tool in
                             Button {
-                                activeTool = tool
+                                activeLaunch = ActiveToolLaunch(tool: tool, initialURLs: [])
                             } label: {
                                 VStack(alignment: .leading, spacing: 10) {
                                     HStack {
@@ -306,20 +313,32 @@ struct ContentView: View {
             if let raw = defaults.string(forKey: "PMB_OPEN_TOOL"),
                let tool = tools.first(where: { $0.kind.rawValue == raw }) {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)   // let the splash finish
-                activeTool = tool
+                activeLaunch = ActiveToolLaunch(tool: tool, initialURLs: [])
             } else if defaults.bool(forKey: "PMB_OPEN_ABOUT") {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 showSupport = true
             }
         }
-        .adaptiveToolPresentation(item: $activeTool) { tool in
-            ToolWorkspaceSheet(tool: tool)
+        .adaptiveToolPresentation(item: $activeLaunch, onDismiss: {
+            if let next = pendingLaunch {
+                pendingLaunch = nil
+                activeLaunch = next
+            }
+        }) { launch in
+            ToolWorkspaceSheet(tool: launch.tool, initialURLs: launch.initialURLs) { nextKind, urls in
+                guard let nextTool = tools.first(where: { $0.kind == nextKind }) else { return }
+                let copied = FileImportHelper.copyTempFiles(urls, prefix: "chain")
+                pendingLaunch = ActiveToolLaunch(tool: nextTool, initialURLs: copied)
+                activeLaunch = nil
+            }
         }
     }
 }
 
 struct ToolWorkspaceSheet: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
+    var onChain: (ToolKind, [URL]) -> Void = { _, _ in }
     @Environment(\.dismiss) private var dismiss
     @StateObject private var session = WorkspaceSession()
 
@@ -353,23 +372,23 @@ struct ToolWorkspaceSheet: View {
 
                     switch tool.kind {
                     case .speed:
-                        SpeedWorkspaceView(tool: tool)
+                        SpeedWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .trimMerge:
-                        TrimMergeWorkspaceView(tool: tool)
+                        TrimMergeWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .compress:
-                        VideoCompressWorkspaceView(tool: tool)
+                        VideoCompressWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .cropRotate:
-                        VideoTransformWorkspaceView(tool: tool)
+                        VideoTransformWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .audioGif:
-                        AudioGifExtractWorkspaceView(tool: tool)
+                        AudioGifExtractWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .batchPhoto:
-                        PhotoBatchWorkspaceView(tool: tool)
+                        PhotoBatchWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .privacyExif:
-                        PrivacyExifWorkspaceView(tool: tool)
+                        PrivacyExifWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .stitchWatermark:
-                        PhotoStitchWorkspaceView(tool: tool)
+                        PhotoStitchWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .imagesToPDF:
-                        ImagesToPDFWorkspaceView(tool: tool)
+                        ImagesToPDFWorkspaceView(tool: tool, initialURLs: initialURLs)
                     }
                 }
                 .padding(18)
@@ -382,6 +401,9 @@ struct ToolWorkspaceSheet: View {
             }
         }
         .environmentObject(session)
+        .onAppear {
+            session.onChainToTool = onChain
+        }
         .floatingBusyOverlay(onClose: { attemptClose() })
         .interactiveDismissDisabled(session.shouldBlockDismiss || isSavingBeforeClose)
         .background(SheetDismissAttemptObserver { attemptClose() })

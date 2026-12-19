@@ -105,6 +105,44 @@ enum PhotoLibrarySaver {
     }
 }
 
+// MARK: - File Import & Chaining Temp Copy Helper
+
+enum FileImportHelper {
+    /// Copies security-scoped URLs from `.fileImporter` into the app's temp directory.
+    static func copyPickedFiles(_ urls: [URL], prefix: String = "import") throws -> [URL] {
+        var copied: [URL] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let ext = url.pathExtension
+            let name = ext.isEmpty
+                ? "\(prefix)-\(UUID().uuidString)"
+                : "\(prefix)-\(UUID().uuidString).\(ext)"
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            try FileManager.default.copyItem(at: url, to: dest)
+            copied.append(dest)
+        }
+        return copied
+    }
+
+    /// Copies local temp URLs for tool-to-tool chaining so closing the previous tool never removes them.
+    static func copyTempFiles(_ urls: [URL], prefix: String = "chain") -> [URL] {
+        urls.compactMap { url in
+            let ext = url.pathExtension
+            let name = ext.isEmpty
+                ? "\(prefix)-\(UUID().uuidString)"
+                : "\(prefix)-\(UUID().uuidString).\(ext)"
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            do {
+                try FileManager.default.copyItem(at: url, to: dest)
+                return dest
+            } catch {
+                return nil
+            }
+        }
+    }
+}
+
 // MARK: - System Share Sheet
 
 struct ShareSheet: UIViewControllerRepresentable {

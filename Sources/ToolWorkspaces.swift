@@ -8,9 +8,11 @@ import UniformTypeIdentifiers
 
 struct SpeedWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
+    @State private var didLoadInitial = false
     @State private var sourceURL: URL?
     @State private var isLoadingPick = false
     @State private var elapsedSeconds = 0
@@ -70,6 +72,18 @@ struct SpeedWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!isExporting)   // keep colours while busy
+
+                PickFromFilesButton(
+                    contentTypes: [.movie, .video],
+                    allowsMultiple: false,
+                    accent: tool.accentColor,
+                    isDisabled: isExporting || isLoadingPick
+                ) { urls in
+                    guard let first = urls.first else { return }
+                    Task { await loadVideoURL(first) }
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
@@ -180,6 +194,12 @@ struct SpeedWorkspaceView: View {
 
         }
         .onAppear { clampSettings() }
+        .task {
+            guard !didLoadInitial, let first = initialURLs.first else { return }
+            didLoadInitial = true
+            clampSettings()
+            await loadVideoURL(first)
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -212,8 +232,20 @@ struct SpeedWorkspaceView: View {
                 return
             }
             if let old = sourceURL { try? FileManager.default.removeItem(at: old) }
-            sourceURL = movie.url
-            let d = try await AVURLAsset(url: movie.url).load(.duration)
+            await loadVideoURL(movie.url)
+        } catch {
+            errorMessage = L("讀取失敗：%@", "\(error.localizedDescription)")
+        }
+    }
+
+    private func loadVideoURL(_ url: URL) async {
+        resultMessage = nil
+        errorMessage = nil
+        outputURL = nil
+        if let old = sourceURL, old != url { try? FileManager.default.removeItem(at: old) }
+        sourceURL = url
+        do {
+            let d = try await AVURLAsset(url: url).load(.duration)
             sourceDuration = d.seconds
             if lockedTarget > 0, d.seconds > 0 {
                 let needed = max(1.0, min(64.0, (d.seconds / Double(lockedTarget)).rounded(.up)))
@@ -288,9 +320,11 @@ struct SpeedWorkspaceView: View {
 
 struct TrimMergeWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItems: [PhotosPickerItem] = []
+    @State private var didLoadInitial = false
     @State private var clips: [VideoClipSegment] = []
     @State private var fillFrame = false
     @State private var isExporting = false
@@ -318,6 +352,17 @@ struct TrimMergeWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!isExporting)   // keep colours while busy
+
+                PickFromFilesButton(
+                    contentTypes: [.movie, .video],
+                    allowsMultiple: true,
+                    accent: tool.accentColor,
+                    isDisabled: isExporting
+                ) { urls in
+                    Task { await appendClipURLs(urls) }
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
@@ -402,6 +447,11 @@ struct TrimMergeWorkspaceView: View {
             }
 
         }
+        .task {
+            guard !didLoadInitial, !initialURLs.isEmpty else { return }
+            didLoadInitial = true
+            await appendClipURLs(initialURLs)
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -412,20 +462,30 @@ struct TrimMergeWorkspaceView: View {
     private func appendClips(_ items: [PhotosPickerItem]) async {
         errorMessage = nil
         resultMessage = nil
+        var urls: [URL] = []
         for item in items {
             if let movie = try? await item.loadTransferable(type: PickedMovie.self) {
-                let d = (try? await AVURLAsset(url: movie.url).load(.duration).seconds) ?? 1.0
-                let seg = VideoClipSegment(
-                    url: movie.url,
-                    name: L("片段 #%@", "\(clips.count + 1)"),
-                    duration: max(0.2, d),
-                    trimStart: 0,
-                    trimEnd: max(0.2, d)
-                )
-                clips.append(seg)
+                urls.append(movie.url)
             }
         }
+        await appendClipURLs(urls)
         selectedItems = []
+    }
+
+    private func appendClipURLs(_ urls: [URL]) async {
+        errorMessage = nil
+        resultMessage = nil
+        for url in urls {
+            let d = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 1.0
+            let seg = VideoClipSegment(
+                url: url,
+                name: L("片段 #%@", "\(clips.count + 1)"),
+                duration: max(0.2, d),
+                trimStart: 0,
+                trimEnd: max(0.2, d)
+            )
+            clips.append(seg)
+        }
     }
 
     private func startExport() {
@@ -462,9 +522,11 @@ struct TrimMergeWorkspaceView: View {
 
 struct VideoCompressWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
+    @State private var didLoadInitial = false
     @State private var sourceURL: URL?
     @State private var originalSizeBytes: Int64 = 0
     @AppStorage(ToolSettings.compressCodec) private var codecRaw: String = VideoCodecOption.hevc.rawValue
@@ -507,6 +569,18 @@ struct VideoCompressWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!isExporting)   // keep colours while busy
+
+                PickFromFilesButton(
+                    contentTypes: [.movie, .video],
+                    allowsMultiple: false,
+                    accent: tool.accentColor,
+                    isDisabled: isExporting
+                ) { urls in
+                    guard let first = urls.first else { return }
+                    loadVideoURL(first)
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
@@ -575,6 +649,11 @@ struct VideoCompressWorkspaceView: View {
             codecRaw = ToolSettings.clampEnum(codecRaw, fallback: VideoCodecOption.hevc).rawValue
             qualityRaw = ToolSettings.clampEnum(qualityRaw, fallback: VideoQualityPreset.balanced).rawValue
         }
+        .task {
+            guard !didLoadInitial, let first = initialURLs.first else { return }
+            didLoadInitial = true
+            loadVideoURL(first)
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -587,9 +666,16 @@ struct VideoCompressWorkspaceView: View {
         errorMessage = nil
         outputURL = nil
         if let movie = try? await item.loadTransferable(type: PickedMovie.self) {
-            sourceURL = movie.url
-            originalSizeBytes = FormatHelper.fileSizeBytes(url: movie.url)
+            loadVideoURL(movie.url)
         }
+    }
+
+    private func loadVideoURL(_ url: URL) {
+        resultMessage = nil
+        errorMessage = nil
+        outputURL = nil
+        sourceURL = url
+        originalSizeBytes = FormatHelper.fileSizeBytes(url: url)
     }
 
     private func startCompress() {
@@ -631,9 +717,11 @@ struct VideoCompressWorkspaceView: View {
 
 struct VideoTransformWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
+    @State private var didLoadInitial = false
     @State private var sourceURL: URL?
     @AppStorage(ToolSettings.cropAspect) private var aspectRaw: String = VideoAspectRatio.original.rawValue
     @State private var rotationDegrees: Int = 0
@@ -664,6 +752,21 @@ struct VideoTransformWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!isExporting)   // keep colours while busy
+
+                PickFromFilesButton(
+                    contentTypes: [.movie, .video],
+                    allowsMultiple: false,
+                    accent: tool.accentColor,
+                    isDisabled: isExporting
+                ) { urls in
+                    guard let first = urls.first else { return }
+                    sourceURL = first
+                    resultMessage = nil
+                    errorMessage = nil
+                    outputURL = nil
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
@@ -738,6 +841,11 @@ struct VideoTransformWorkspaceView: View {
         .onAppear {
             aspectRaw = ToolSettings.clampEnum(aspectRaw, fallback: VideoAspectRatio.original).rawValue
         }
+        .task {
+            guard !didLoadInitial, let first = initialURLs.first else { return }
+            didLoadInitial = true
+            sourceURL = first
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -793,9 +901,11 @@ struct VideoTransformWorkspaceView: View {
 
 struct AudioGifExtractWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItem: PhotosPickerItem?
+    @State private var didLoadInitial = false
     @State private var sourceURL: URL?
     @AppStorage(ToolSettings.audioGifMode) private var modeRaw: String = ExtractOutputMode.m4a.rawValue
     @AppStorage(ToolSettings.audioGifFPS) private var gifFPS: Int = 12
@@ -826,6 +936,21 @@ struct AudioGifExtractWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!isExporting)   // keep colours while busy
+
+                PickFromFilesButton(
+                    contentTypes: [.movie, .video],
+                    allowsMultiple: false,
+                    accent: tool.accentColor,
+                    isDisabled: isExporting
+                ) { urls in
+                    guard let first = urls.first else { return }
+                    sourceURL = first
+                    resultMessage = nil
+                    errorMessage = nil
+                    outputURL = nil
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 if let out = outputURL, isVideoFile(out) {
                     LivePreviewCard(url: out, isResult: true)
@@ -903,6 +1028,11 @@ struct AudioGifExtractWorkspaceView: View {
             gifFPS = ToolSettings.clampOption(gifFPS, allowed: [10, 12, 15], fallback: 12)
             gifWidth = ToolSettings.clamp(gifWidth, to: 240...720, step: 60)
         }
+        .task {
+            guard !didLoadInitial, let first = initialURLs.first else { return }
+            didLoadInitial = true
+            sourceURL = first
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -965,9 +1095,11 @@ struct AudioGifExtractWorkspaceView: View {
 
 struct PhotoBatchWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
 
     @State private var selectedItems: [PhotosPickerItem] = []
+    @State private var didLoadInitial = false
     @State private var imageURLs: [URL] = []
     @AppStorage(ToolSettings.batchScale) private var scalePercent: Double = 0.75
     @AppStorage(ToolSettings.batchQuality) private var quality: Double = 0.80
@@ -1005,6 +1137,20 @@ struct PhotoBatchWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!isProcessing)
+
+                PickFromFilesButton(
+                    contentTypes: [.image],
+                    allowsMultiple: true,
+                    accent: tool.accentColor,
+                    isDisabled: isProcessing
+                ) { urls in
+                    imageURLs = Array(urls.prefix(30))
+                    outputURLs = []
+                    resultMessage = nil
+                    errorMessage = nil
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURLs) {
                     outputURLs = []
@@ -1064,6 +1210,11 @@ struct PhotoBatchWorkspaceView: View {
             quality = ToolSettings.clamp(quality, to: 0.2...1.0, step: 0.05)
             formatRaw = ToolSettings.clampEnum(formatRaw, fallback: ImageOutputFormat.jpeg).rawValue
         }
+        .task {
+            guard !didLoadInitial, !initialURLs.isEmpty else { return }
+            didLoadInitial = true
+            imageURLs = Array(initialURLs.prefix(30))
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -1121,9 +1272,11 @@ struct PhotoBatchWorkspaceView: View {
 
 struct PrivacyExifWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
     @State private var isBusy = false
     @State private var exportTask: Task<Void, Never>?
+    @State private var didLoadInitial = false
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var sourceURL: URL?
@@ -1145,6 +1298,22 @@ struct PrivacyExifWorkspaceView: View {
                     )
                 }
                 .buttonStyle(.plain)
+
+                PickFromFilesButton(
+                    contentTypes: [.image],
+                    allowsMultiple: false,
+                    accent: tool.accentColor,
+                    isDisabled: isBusy
+                ) { urls in
+                    guard let first = urls.first else { return }
+                    sourceURL = first
+                    report = PrivacyExifEngine.inspect(url: first)
+                    resultMessage = nil
+                    errorMessage = nil
+                    outputURL = nil
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
                     outputURL = nil
@@ -1199,6 +1368,12 @@ struct PrivacyExifWorkspaceView: View {
             }
 
         }
+        .task {
+            guard !didLoadInitial, let first = initialURLs.first else { return }
+            didLoadInitial = true
+            sourceURL = first
+            report = PrivacyExifEngine.inspect(url: first)
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItem) { _, item in
             guard let item else { return }
@@ -1243,9 +1418,11 @@ struct PrivacyExifWorkspaceView: View {
 
 struct PhotoStitchWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
     @State private var isBusy = false
     @State private var exportTask: Task<Void, Never>?
+    @State private var didLoadInitial = false
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var imageURLs: [URL] = []
@@ -1282,6 +1459,20 @@ struct PhotoStitchWorkspaceView: View {
                     )
                 }
                 .buttonStyle(.plain)
+
+                PickFromFilesButton(
+                    contentTypes: [.image],
+                    allowsMultiple: true,
+                    accent: tool.accentColor,
+                    isDisabled: isBusy
+                ) { urls in
+                    imageURLs = Array(urls.prefix(15))
+                    resultMessage = nil
+                    errorMessage = nil
+                    outputURL = nil
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
                     outputURL = nil
@@ -1337,6 +1528,11 @@ struct PhotoStitchWorkspaceView: View {
             spacing = ToolSettings.clamp(spacing, to: 0...40, step: 2)
             watermarkOpacity = ToolSettings.clamp(watermarkOpacity, to: 0.2...1.0, step: 0.05)
         }
+        .task {
+            guard !didLoadInitial, !initialURLs.isEmpty else { return }
+            didLoadInitial = true
+            imageURLs = Array(initialURLs.prefix(15))
+        }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
             guard !items.isEmpty else { return }
@@ -1391,9 +1587,11 @@ struct PhotoStitchWorkspaceView: View {
 
 struct ImagesToPDFWorkspaceView: View {
     let tool: PixelToolItem
+    var initialURLs: [URL] = []
     @EnvironmentObject private var session: WorkspaceSession
     @State private var isBusy = false
     @State private var exportTask: Task<Void, Never>?
+    @State private var didLoadInitial = false
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var imageURLs: [URL] = []
@@ -1428,6 +1626,20 @@ struct ImagesToPDFWorkspaceView: View {
                     )
                 }
                 .buttonStyle(.plain)
+
+                PickFromFilesButton(
+                    contentTypes: [.image],
+                    allowsMultiple: true,
+                    accent: tool.accentColor,
+                    isDisabled: isBusy
+                ) { urls in
+                    imageURLs = Array(urls.prefix(30))
+                    resultMessage = nil
+                    errorMessage = nil
+                    outputURL = nil
+                } onError: { msg in
+                    errorMessage = msg
+                }
 
                 StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage, outputs: outputURL.map { [$0] } ?? []) {
                     outputURL = nil
@@ -1465,6 +1677,11 @@ struct ImagesToPDFWorkspaceView: View {
         }
         .onAppear {
             presetRaw = ToolSettings.clampEnum(presetRaw, fallback: PDFPagePreset.a4Fit).rawValue
+        }
+        .task {
+            guard !didLoadInitial, !initialURLs.isEmpty else { return }
+            didLoadInitial = true
+            imageURLs = Array(initialURLs.prefix(30))
         }
         .onDisappear { exportTask?.cancel() }
         .onChange(of: selectedItems) { _, items in
@@ -1513,6 +1730,52 @@ struct ImagesToPDFWorkspaceView: View {
 }
 
 // MARK: - Reusable Workspace UI Components
+
+struct PickFromFilesButton: View {
+    let contentTypes: [UTType]
+    let allowsMultiple: Bool
+    let accent: Color
+    var isDisabled: Bool = false
+    let onPicked: ([URL]) -> Void
+    let onError: (String) -> Void
+
+    @State private var showImporter = false
+
+    var body: some View {
+        Button {
+            showImporter = true
+        } label: {
+            Label(L("從檔案選擇"), systemImage: "folder")
+                .font(.subheadline.bold())
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .iosGlass(cornerRadius: 14, tint: accent)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(!isDisabled)
+        .opacity(isDisabled ? 0.6 : 1)
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: contentTypes,
+            allowsMultipleSelection: allowsMultiple
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else { return }
+                do {
+                    let copied = try FileImportHelper.copyPickedFiles(urls, prefix: "file")
+                    onPicked(copied)
+                } catch {
+                    onError(L("讀取失敗：%@", "\(error.localizedDescription)"))
+                }
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError {
+                    onError(L("讀取失敗：%@", "\(error.localizedDescription)"))
+                }
+            }
+        }
+    }
+}
 
 struct PickerCardLabel: View {
     let isLoaded: Bool
