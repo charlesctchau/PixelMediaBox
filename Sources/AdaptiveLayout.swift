@@ -74,12 +74,13 @@ extension View {
     @ViewBuilder
     func adaptiveToolPresentation<Item: Identifiable, Content: View>(
         item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
         if UIDevice.current.userInterfaceIdiom == .pad {
-            fullScreenCover(item: item, content: content)
+            fullScreenCover(item: item, onDismiss: onDismiss, content: content)
         } else {
-            sheet(item: item) { value in
+            sheet(item: item, onDismiss: onDismiss) { value in
                 content(value)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)

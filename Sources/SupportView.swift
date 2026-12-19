@@ -93,7 +93,7 @@ struct SupportView: View {
                         .font(.system(.title3, design: .rounded).bold())
                         .multilineTextAlignment(.center)
 
-                    Text(L("這個 App 永久免費：0 廣告、0 訂閱、0 追蹤。\n如果它幫到你，訂閱我的 YouTube 或到 GitHub 看看，就是對我最大的支持！"))
+                    Text(L("0 廣告、0 訂閱、0 追蹤，全部功能直接使用。\n如果它幫到你，訂閱我的 YouTube 或到 GitHub 看看，就是對我最大的支持！"))
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)

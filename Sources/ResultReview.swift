@@ -36,8 +36,35 @@ struct ResultReviewCard: View {
     @State private var showShare = false
     @State private var confirmDiscard = false
     @State private var successToken = 0
+    @State private var isQuickSending = false
+    @State private var quickSendProgress: Double = 0
+    @State private var quickSendURL: URL?
+    @State private var showQuickSendShare = false
+    @State private var quickSendTask: Task<Void, Never>?
 
     private var kind: OutputKind { OutputKind(outputs[0]) }
+
+    private var compatibleNextTools: [(kind: ToolKind, title: String, icon: String)] {
+        switch kind {
+        case .video:
+            return [
+                (.speed, L("縮時與變速"), "hare.fill"),
+                (.compress, L("影片體積壓縮"), "arrow.down.right.and.arrow.up.left"),
+                (.cropRotate, L("畫面裁切旋轉"), "crop.rotate"),
+                (.audioGif, L("提取音訊 / GIF"), "waveform"),
+                (.trimMerge, L("快速剪輯合併"), "scissors")
+            ]
+        case .image:
+            return [
+                (.privacyExif, L("隱私 EXIF 清除"), "eye.slash.fill"),
+                (.batchPhoto, L("批次壓縮縮放"), "photo.stack.fill"),
+                (.stitchWatermark, L("長圖拼接浮水印"), "rectangle.split.1x2.fill"),
+                (.imagesToPDF, L("圖片轉 PDF"), "doc.richtext.fill")
+            ]
+        default:
+            return []
+        }
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -75,14 +102,69 @@ struct ResultReviewCard: View {
                     }
                 }
             }
+
+            if kind == .video || !compatibleNextTools.isEmpty {
+                HStack(spacing: 10) {
+                    if kind == .video {
+                        actionButton(
+                            isQuickSending ? L("壓縮中…") : L("傳訊快送"),
+                            icon: "paperplane.fill",
+                            tint: .teal
+                        ) {
+                            startQuickSend()
+                        }
+                        .disabled(isQuickSending)
+                    }
+
+                    if !compatibleNextTools.isEmpty {
+                        Menu {
+                            ForEach(compatibleNextTools, id: \.kind) { next in
+                                Button {
+                                    session.markResultHandled()
+                                    session.onChainToTool?(next.kind, outputs)
+                                } label: {
+                                    Label(next.title, systemImage: next.icon)
+                                }
+                            }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: "arrow.right.circle.fill").font(.headline)
+                                Text(L("繼續處理 →"))
+                                    .font(.caption.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .iosGlass(cornerRadius: 14, tint: .indigo)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isQuickSending)
+                    }
+                }
+            }
         }
         .padding(14)
         .iosGlass(cornerRadius: 20, tint: .green)
+        .preference(
+            key: BusyStateKey.self,
+            value: isQuickSending ? BusyState(progress: quickSendProgress, colors: [.green, .mint]) : nil
+        )
         .sheet(isPresented: $showShare) {
             ShareSheet(items: outputs) { completed in
                 if completed {
                     session.markResultHandled()
                     successToken += 1
+                }
+            }
+        }
+        .sheet(isPresented: $showQuickSendShare) {
+            if let quickSendURL {
+                ShareSheet(items: [quickSendURL]) { completed in
+                    if completed {
+                        session.markResultHandled()
+                        successToken += 1
+                    }
                 }
             }
         }
@@ -98,6 +180,7 @@ struct ResultReviewCard: View {
             }
         }
         .onDisappear {
+            quickSendTask?.cancel()
             session.clearResult()
         }
         .onChange(of: outputs) { _, newOutputs in
@@ -137,6 +220,33 @@ struct ResultReviewCard: View {
         for u in outputs { try? FileManager.default.removeItem(at: u) }
         session.clearResult()
         onDiscard?()
+    }
+
+    private func startQuickSend() {
+        guard let src = outputs.first, !isQuickSending else { return }
+        isQuickSending = true
+        quickSendProgress = 0
+        saveError = nil
+        let task = Task {
+            do {
+                let out = try await VideoCompressEngine.compress(
+                    source: src, codec: .h264, quality: .balanced
+                ) { p in
+                    Task { @MainActor in quickSendProgress = p }
+                }
+                quickSendURL = out
+                showQuickSendShare = true
+            } catch is CancellationError {
+                // User cancelled quick send compression.
+            } catch {
+                saveError = error.localizedDescription
+            }
+            isQuickSending = false
+            quickSendTask = nil
+            session.endExport()
+        }
+        quickSendTask = task
+        session.beginExport { task.cancel() }
     }
 
     private func actionButton(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
