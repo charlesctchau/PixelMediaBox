@@ -18,6 +18,7 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 
 ## Code rules
 - Code comments in English only. UI strings are Traditional Chinese.
+- Every text field uses .doneSubmit() (KeyboardDismiss.swift); the tool sheet provides the keyboard Done button.
 - Tools never auto-save to Photos: results go through ResultReviewCard (preview, Save, Share, Discard).
 - Video tools show results in LivePreviewCard (isResult: true) at the top; StatusBannerView sits right below it.
 - Busy state is reported by ActionGradientButton via BusyStateKey and shown by floatingBusyOverlay().

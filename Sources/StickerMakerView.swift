@@ -41,6 +41,10 @@ struct StickerMakerWorkspaceView: View {
     @State private var resultWebP: FittedAnimation?
     @State private var addedToPack = false
     @State private var subjectMissing = false
+    /// The settings that produced the result on screen; variants are generated from these.
+    @State private var resultRequest: StickerRequest?
+    @State private var isOneTapping = false
+    @State private var oneTapError: String?
 
     private var selectedStyle: StickerStyle {
         ToolSettings.clampEnum(styleRaw, fallback: .original)
@@ -52,6 +56,19 @@ struct StickerMakerWorkspaceView: View {
 
     private var maxStartTime: Double {
         max(0, videoDuration - min(clipDuration, videoDuration))
+    }
+
+    private var currentRequest: StickerRequest? {
+        videoURL.map {
+            StickerRequest(videoURL: $0, startTime: startTime, duration: clipDuration, fps: fps,
+                           style: selectedStyle, removeBackground: removeBackground, whiteOutline: whiteOutline,
+                           caption: caption, captionPosition: selectedCaptionPos)
+        }
+    }
+
+    /// Anything that changes what the style thumbnails show.
+    private var previewKey: String {
+        "\(videoURL?.path ?? "")|\(videoDuration)|\(startTime)|\(clipDuration)|\(removeBackground)|\(whiteOutline)"
     }
 
     var body: some View {
@@ -70,6 +87,8 @@ struct StickerMakerWorkspaceView: View {
                 }
 
                 if let resultOutputs {
+                    oneTapSection
+
                     ResultReviewCard(
                         message: resultMessage,
                         outputs: resultOutputs,
@@ -150,7 +169,7 @@ struct StickerMakerWorkspaceView: View {
                         icon: "sparkles",
                         colors: [tool.accentColor, .purple],
                         isBusy: isProcessing,
-                        isEnabled: !isProcessing,
+                        isEnabled: !isProcessing && !isOneTapping,
                         progress: progress
                     ) {
                         startProcessing()
@@ -162,6 +181,7 @@ struct StickerMakerWorkspaceView: View {
                 }
             }
         }
+        .task(id: previewKey) { await refreshPreviews() }
         .onAppear {
             clampStoredSettings()
             if videoURL == nil, let first = initialURLs.first {
@@ -238,12 +258,16 @@ struct StickerMakerWorkspaceView: View {
                                     if let thumb = styleThumbnails[style] {
                                         Image(uiImage: thumb)
                                             .resizable()
-                                            .scaledToFill()
+                                            .scaledToFit()
                                     } else {
-                                        Color.secondary.opacity(0.15)
+                                        ZStack {
+                                            Color.secondary.opacity(0.15)
+                                            ProgressView()
+                                        }
                                     }
                                 }
                                 .frame(width: 64, height: 64)
+                                .background(CheckerboardBackground(tileSize: 8))
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -278,6 +302,28 @@ struct StickerMakerWorkspaceView: View {
     }
 
     @ViewBuilder
+    private var oneTapSection: some View {
+        if resultWebP != nil {
+            ActionGradientButton(
+                title: L("一鍵加入 WhatsApp"),
+                icon: "plus.message.fill",
+                colors: [.green, .teal],
+                isBusy: isOneTapping,
+                isEnabled: !isOneTapping && !isProcessing,
+                progress: progress
+            ) {
+                startOneTap()
+            }
+            Text(L("自動製作 3 張貼圖（原版、回彈、變化版）並開啟 WhatsApp"))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        if let oneTapError {
+            Text(oneTapError).font(.caption).foregroundStyle(.red)
+        }
+    }
+
+    @ViewBuilder
     private var addToPackSection: some View {
         if subjectMissing {
             Text(L("找不到主體，這張貼圖沒有去背。"))
@@ -297,10 +343,10 @@ struct StickerMakerWorkspaceView: View {
             } label: {
                 Label(addedToPack ? L("已加入貼圖包") : L("加入貼圖包"),
                       systemImage: addedToPack ? "checkmark.circle.fill" : "plus.circle.fill")
-                    .font(.headline)
+                    .font(.subheadline)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .iosGlass(cornerRadius: 14, tint: tool.accentColor)
+                    .padding(.vertical, 10)
+                    .iosGlass(cornerRadius: 14)
             }
             .buttonStyle(.plain)
             .disabled(addedToPack || packStore.isFull)
@@ -313,9 +359,10 @@ struct StickerMakerWorkspaceView: View {
 
     private var captionCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("貼圖文字（選填）")).font(.subheadline.bold())
-            TextField(L("輸入簡短文字…"), text: $caption)
+            Text(L("貼圖文字（顯示在貼圖上）")).font(.subheadline.bold())
+            TextField(L("例如：早安！（選填）"), text: $caption)
                 .textFieldStyle(.roundedBorder)
+                .doneSubmit()
 
             if !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 HStack {
@@ -350,33 +397,41 @@ struct StickerMakerWorkspaceView: View {
         errorMessage = nil
         statusText = nil
         startTime = 0
+        videoDuration = 0
+        styleThumbnails = [:]
 
         Task {
             let asset = AVURLAsset(url: url)
             if let dur = try? await asset.load(.duration).seconds, dur.isFinite {
-                await MainActor.run {
-                    videoDuration = dur
-                    if startTime > maxStartTime { startTime = 0 }
-                }
-            }
-            // Generate live style thumbnails from the first frame.
-            let gen = AVAssetImageGenerator(asset: asset)
-            gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: 180, height: 180)
-            if let cg = try? await gen.image(at: .zero).image {
-                var thumbs: [StickerStyle: UIImage] = [:]
-                for style in StickerStyle.allCases {
-                    thumbs[style] = StickerEngine.stylePreviewThumbnail(from: cg, style: style)
-                }
-                await MainActor.run {
-                    styleThumbnails = thumbs
-                }
+                videoDuration = dur
+                if startTime > maxStartTime { startTime = 0 }
             }
         }
     }
 
+    private func refreshPreviews() async {
+        guard videoDuration > 0, let request = currentRequest else { return }
+        styleThumbnails = [:]
+        do {
+            // Wait for the slider to settle before decoding.
+            try await Task.sleep(for: .milliseconds(300))
+            let work = Task.detached(priority: .userInitiated) {
+                try await StickerEngine.stylePreviews(request)
+            }
+            let previews = try await withTaskCancellationHandler {
+                try await work.value
+            } onCancel: {
+                work.cancel()
+            }
+            try Task.checkCancellation()
+            styleThumbnails = previews
+        } catch {
+            // Cancelled by a newer change, or the frame could not be read.
+        }
+    }
+
     private func startProcessing() {
-        guard let videoURL, !isProcessing else { return }
+        guard !isProcessing, !isOneTapping, let request = currentRequest else { return }
         isProcessing = true
         progress = 0
         errorMessage = nil
@@ -384,28 +439,11 @@ struct StickerMakerWorkspaceView: View {
         resultOutputs = nil
         session.beginExport(cancel: cancelProcessing)
 
-        let chosenStart = startTime
-        let chosenDuration = clipDuration
-        let chosenFPS = fps
-        let chosenStyle = selectedStyle
-        let chosenRemoveBG = removeBackground
-        let chosenOutline = whiteOutline
-        let chosenCaption = caption
-        let chosenCaptionPos = selectedCaptionPos
+        oneTapError = nil
 
         processingTask = Task {
             do {
-                let res = try await StickerEngine.generateSticker(
-                    from: videoURL,
-                    startTime: chosenStart,
-                    duration: chosenDuration,
-                    fps: chosenFPS,
-                    style: chosenStyle,
-                    removeBackground: chosenRemoveBG,
-                    whiteOutline: chosenOutline,
-                    caption: chosenCaption,
-                    captionPosition: chosenCaptionPos
-                ) { p in
+                let res = try await StickerEngine.generateSticker(request) { p in
                     Task { @MainActor in progress = p }
                 }
                 await MainActor.run {
@@ -418,6 +456,7 @@ struct StickerMakerWorkspaceView: View {
                         "GIF \(res.gifSizeBytes / 1024) KB・\(res.gifFPS) fps"
                     ].compactMap { $0 }.joined(separator: "\n")
                     resultWebP = res.webp
+                    resultRequest = request
                     addedToPack = false
                     subjectMissing = res.subjectMissing
                     statusText = summary
@@ -444,6 +483,48 @@ struct StickerMakerWorkspaceView: View {
                     HapticFeedback.notify(.error)
                 }
             }
+        }
+    }
+
+    /// Builds the other two variants, saves all three as a new pack and opens WhatsApp.
+    private func startOneTap() {
+        guard let request = resultRequest, let normal = resultWebP, !isOneTapping else { return }
+        oneTapError = nil
+        guard StickerPackStore.isWhatsAppInstalled else {
+            oneTapError = WhatsAppExportError.notInstalled.localizedDescription
+            return
+        }
+        isOneTapping = true
+        progress = 0
+        session.beginExport(cancel: cancelProcessing)
+
+        processingTask = Task {
+            do {
+                let work = Task.detached(priority: .userInitiated) {
+                    try await StickerEngine.makeVariants(request) { p in
+                        Task { @MainActor in progress = p }
+                    }
+                }
+                let variants = try await withTaskCancellationHandler {
+                    try await work.value
+                } onCancel: {
+                    work.cancel()
+                }
+                try Task.checkCancellation()
+                let all = [normal] + variants
+                print("[StickerMaker] one-tap sizes: \(all.map { $0.data.count })")
+                try packStore.createPack(name: request.caption, stickers: all.map(\.data))
+                try packStore.sendToWhatsApp()
+                session.markResultHandled()
+                HapticFeedback.notify(.success)
+            } catch is CancellationError {
+                // Cancelled from the busy overlay.
+            } catch {
+                oneTapError = error.localizedDescription
+                HapticFeedback.notify(.error)
+            }
+            isOneTapping = false
+            session.endExport()
         }
     }
 

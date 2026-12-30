@@ -37,6 +37,7 @@ struct PixelMediaBoxApp: App {
                 }
             }
             .preferredColorScheme(preferredScheme)
+            .dismissesKeyboardOnOutsideTap()
             .task {
                 let reduced = !animationsEnabled || UIAccessibility.isReduceMotionEnabled
                 let delayNs: UInt64 = reduced ? 450_000_000 : 1_600_000_000

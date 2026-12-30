@@ -1590,6 +1590,7 @@ struct PhotoStitchWorkspaceView: View {
                 Text(L("右下角浮水印印章 (留空則不加)")).font(.headline)
                 TextField(L("輸入浮水印文字…"), text: $watermarkText)
                     .textFieldStyle(.roundedBorder)
+                    .doneSubmit()
 
                 HStack {
                     Text(L("浮水印透明度")).font(.subheadline.bold())

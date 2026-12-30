@@ -103,7 +103,7 @@ final class StickerEncoderTests: XCTestCase {
 
     func testLadderOrder() {
         let steps = StickerCompressor.ladder(fps: 15).map { "\($0.fps)/\($0.colors.map(String.init) ?? "full")" }
-        XCTAssertEqual(steps, ["15/full", "12/full", "10/full", "8/full", "8/256", "8/128", "8/64", "8/32", "8/16", "8/8"])
+        XCTAssertEqual(steps, ["15/full", "12/full", "10/full", "8/full", "8/256", "8/128", "8/64", "8/32", "8/16", "8/8", "6/16", "5/8"])
     }
 
     func testFitStaysUnderLimit() throws {
@@ -118,5 +118,48 @@ final class StickerEncoderTests: XCTestCase {
 
     func testFitReportsFailureInsteadOfDownscaling() throws {
         XCTAssertNil(try StickerCompressor.fit(frames: frames(count: 4, colorNoise: true), sourceFPS: 8, limit: 200, encode: webp))
+    }
+
+    func testAlphaBoundsAreTopLeftBased() throws {
+        var pixels = [UInt32](repeating: 0, count: 300 * 200)
+        for y in 20..<60 { for x in 200..<260 { pixels[y * 300 + x] = 0xffff_ffff } }
+        let data = AnimatedWebPEncoder.encode(
+            frames: FramePlanner.plan(frames: [PixelFrame(width: 300, height: 200, pixels: pixels)], durationsMS: [100]),
+            canvasWidth: 300, canvasHeight: 200)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let box = try XCTUnwrap(StickerLayout.alphaBounds(image))
+        XCTAssertEqual(box.minX, 200, accuracy: 2)
+        XCTAssertEqual(box.minY, 20, accuracy: 2)
+        XCTAssertEqual(box.width, 60, accuracy: 3)
+        XCTAssertEqual(box.height, 40, accuracy: 3)
+    }
+
+    func testSubjectFillsAboutNinetyPercent() {
+        let source = CGSize(width: 1280, height: 720)
+        let subject = CGRect(x: 100, y: 200, width: 150, height: 300)
+        let crop = StickerLayout.cropSquare(subject: subject, source: source)
+        XCTAssertEqual(crop.width, crop.height)
+        XCTAssertTrue(crop.contains(subject))
+        XCTAssertGreaterThanOrEqual(crop.minX, 0)
+        for hasCaption in [false, true] {
+            let area = StickerLayout.subjectArea(hasCaption: hasCaption, captionOnTop: false)
+            let rect = StickerLayout.imageRect(source: source, crop: crop, area: area)
+            let scale = rect.width / source.width
+            XCTAssertEqual(subject.height * scale / area.height, 0.89, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(rect.minY + subject.minY * scale, area.minY)
+            XCTAssertLessThanOrEqual(rect.minY + subject.maxY * scale, area.maxY)
+        }
+        XCTAssertLessThanOrEqual(StickerLayout.subjectArea(hasCaption: true, captionOnTop: false).maxY,
+                                 StickerLayout.captionBand(onTop: false).minY)
+    }
+
+    func testSubjectWiderThanSourceKeepsPadding() {
+        let source = CGSize(width: 720, height: 1280)
+        let subject = CGRect(x: 0, y: 400, width: 720, height: 300)
+        let crop = StickerLayout.cropSquare(subject: subject, source: source)
+        XCTAssertEqual(crop.midX, 360, accuracy: 0.01)
+        let rect = StickerLayout.imageRect(source: source, crop: crop, area: StickerLayout.subjectArea(hasCaption: false, captionOnTop: false))
+        XCTAssertEqual(rect.width, 512 / 1.12, accuracy: 0.5)
     }
 }

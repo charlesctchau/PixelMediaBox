@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK_DIR:-$HOME/setup/PixelMediaBox_test}"
 rm -rf "$WORK/Sources" "$WORK/Tests"
 mkdir -p "$WORK/Sources/StickerCore" "$WORK/Tests/StickerCoreTests"
-for f in AnimationFrames AnimatedWebPEncoder APNGEncoder StickerCompressor; do
+for f in AnimationFrames AnimatedWebPEncoder APNGEncoder StickerCompressor StickerLayout; do
   cp "$ROOT/Sources/$f.swift" "$WORK/Sources/StickerCore/"
 done
 cp "$ROOT"/Tests/*.swift "$WORK/Tests/StickerCoreTests/"

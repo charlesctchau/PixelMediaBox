@@ -9,6 +9,7 @@ struct StickerPackCard: View {
 
     @State private var name = ""
     @State private var errorMessage: String?
+    @State private var confirmDelete = false
 
     var body: some View {
         let count = store.pack.stickers.count
@@ -24,13 +25,16 @@ struct StickerPackCard: View {
                 }
                 Text(L("我的貼圖包")).font(.subheadline.bold())
                 Spacer()
+                if store.packs.count > 1 { packMenu }
                 Text("\(count) / \(StickerPackStore.maxStickers)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
 
-            TextField(L("貼圖包名稱"), text: $name)
+            Text(L("貼圖包名稱")).font(.caption).foregroundStyle(.secondary)
+            TextField(L("例如：我的 B2nd 貼圖"), text: $name)
                 .textFieldStyle(.roundedBorder)
+                .doneSubmit()
                 .onChange(of: name) { _, value in store.rename(value) }
 
             if count > 0 {
@@ -72,6 +76,31 @@ struct StickerPackCard: View {
         .padding(14)
         .iosGlass(cornerRadius: 18, tint: tint)
         .onAppear { name = store.pack.name }
+        .onChange(of: store.pack.id) { _, _ in
+            name = store.pack.name
+            errorMessage = nil
+        }
+        .confirmationDialog(L("刪除這個貼圖包？"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(L("刪除貼圖包"), role: .destructive) { store.deleteCurrentPack() }
+            Button(L("取消"), role: .cancel) {}
+        }
+    }
+
+    private var packMenu: some View {
+        Menu {
+            ForEach(store.packs) { pack in
+                Button {
+                    store.select(pack.id)
+                } label: {
+                    Label(pack.name.isEmpty ? L("我的貼圖包") : pack.name,
+                          systemImage: pack.id == store.pack.id ? "checkmark" : "square.stack")
+                }
+            }
+            Button(L("刪除貼圖包"), systemImage: "trash", role: .destructive) { confirmDelete = true }
+        } label: {
+            Label(L("切換"), systemImage: "square.stack.3d.up")
+                .font(.caption.bold())
+        }
     }
 
     private func thumbnail(_ sticker: String) -> some View {

@@ -17,10 +17,11 @@ enum StickerCompressor {
     typealias Encoder = ([PlannedFrame], Int, Int) -> Data
 
     /// The order of attempts: requested fps, 12, 10, 8 in full color, then 8 fps with fewer colors.
+    /// Long clips (boomerangs) that still do not fit drop to 6 and 5 fps as a last resort.
     static func ladder(fps: Int) -> [(fps: Int, colors: Int?)] {
         let rates = [fps] + [12, 10, 8].filter { $0 < fps }
         let lowest = rates[rates.count - 1]
-        return rates.map { ($0, nil) } + colorSteps.map { (lowest, $0) }
+        return rates.map { ($0, nil) } + colorSteps.map { (lowest, $0) } + [(6, 16), (5, 8)]
     }
 
     /// Returns nil when even the smallest step exceeds the budget. The canvas is never scaled down.

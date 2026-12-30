@@ -398,6 +398,19 @@ struct ToolWorkspaceSheet: View {
     @State private var showShareBeforeClose = false
 
     var body: some View {
+        // The NavigationStack is only there to host the keyboard toolbar.
+        NavigationStack {
+            sheetContent
+                .toolbar(.hidden, for: .navigationBar)
+                .keyboardDoneButton()
+        }
+        .environmentObject(session)
+        .preferredColorScheme(preferredScheme)
+        .interactiveDismissDisabled(session.shouldBlockDismiss || isSavingBeforeClose)
+        .background(SheetDismissAttemptObserver { attemptClose() })
+    }
+
+    private var sheetContent: some View {
         ZStack {
             MeshBackdropView().ignoresSafeArea()
 
@@ -444,6 +457,7 @@ struct ToolWorkspaceSheet: View {
                 }
                 .padding(18)
             }
+            .scrollDismissesKeyboard(.interactively)
             .onPreferenceChange(ResultShownKey.self) { url in
                 // Jump back to the top so the result preview and its Save/Discard buttons are visible.
                 guard url != nil else { return }
@@ -451,8 +465,6 @@ struct ToolWorkspaceSheet: View {
             }
             }
         }
-        .environmentObject(session)
-        .preferredColorScheme(preferredScheme)
         .onAppear {
             session.onChainToTool = onChain
         }
@@ -460,8 +472,6 @@ struct ToolWorkspaceSheet: View {
             onClose: { attemptClose() },
             onCancel: session.isExporting ? { session.cancelRunningExport() } : nil
         )
-        .interactiveDismissDisabled(session.shouldBlockDismiss || isSavingBeforeClose)
-        .background(SheetDismissAttemptObserver { attemptClose() })
         .confirmationDialog(
             L("結果尚未儲存，要怎麼處理？"),
             isPresented: $confirmUnsaved,
