@@ -136,43 +136,20 @@ enum StickerEngine {
             throw StickerEngineError.exportFailed(L("貼圖畫面處理失敗"))
         }
 
-        // Encode APNG & GIF, shrinking FPS or dimension if APNG exceeds 500 KB.
-        var currentFrames = processedImages
-        var currentFPS = fps
-        var currentDim = 512
+        // Encode APNG & GIF using the user's chosen FPS and 512x512 canvas.
+        let currentFrames = processedImages
+        let currentFPS = fps
+        let currentDim = 512
 
-        var apngURL = try writeAPNG(frames: currentFrames, fps: currentFPS)
-        var apngSize = fileSize(apngURL)
-
-        // Step 1: reduce FPS if over 500 KB.
-        if apngSize > maxTargetBytes && currentFrames.count > 6 {
-            let thinned = currentFrames.enumerated().compactMap { $0.offset % 2 == 0 ? $0.element : nil }
-            if thinned.count >= 4 {
-                currentFrames = thinned
-                currentFPS = max(5, currentFPS / 2)
-                try? FileManager.default.removeItem(at: apngURL)
-                apngURL = try writeAPNG(frames: currentFrames, fps: currentFPS)
-                apngSize = fileSize(apngURL)
-            }
-        }
-
-        // Step 2: scale down canvas if still over 500 KB.
-        for targetDim in [384, 320, 256] where apngSize > maxTargetBytes {
-            try Task.checkCancellation()
-            currentDim = targetDim
-            let scaled = currentFrames.compactMap { resizeCGImage($0, to: targetDim) }
-            if !scaled.isEmpty {
-                currentFrames = scaled
-                try? FileManager.default.removeItem(at: apngURL)
-                apngURL = try writeAPNG(frames: currentFrames, fps: currentFPS)
-                apngSize = fileSize(apngURL)
-            }
-        }
+        let apngURL = try writeAPNG(frames: currentFrames, fps: currentFPS)
+        let apngSize = fileSize(apngURL)
 
         onProgress(0.90)
         let gifURL = try writeGIF(frames: currentFrames, fps: currentFPS)
         let gifSize = fileSize(gifURL)
         onProgress(1.0)
+
+        print("[StickerEngine] Exported \(currentFrames.count) frames at \(currentDim)x\(currentDim) @ \(currentFPS) fps (APNG: \(apngSize) B, GIF: \(gifSize) B)")
 
         return StickerGenerationResult(
             apngURL: apngURL,

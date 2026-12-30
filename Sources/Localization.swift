@@ -300,5 +300,7 @@ private let translations: [String: [String: String]] = [
     "APNG 編碼失敗": ["en": "Failed to encode APNG", "zh-Hans": "APNG 编码失败", "ja": "APNG のエンコードに失敗しました", "ko": "APNG 인코딩에 실패했습니다"],
     "無法建立 GIF 檔案": ["en": "Could not create GIF file", "zh-Hans": "无法创建 GIF 文件", "ja": "GIF ファイルを作成できませんでした", "ko": "GIF 파일을 생성할 수 없습니다"],
     "GIF 編碼失敗": ["en": "Failed to encode GIF", "zh-Hans": "GIF 编码失败", "ja": "GIF のエンコードに失敗しました", "ko": "GIF 인코딩에 실패했습니다"],
-    "WhatsApp / Signal / Telegram：用分享傳送，或長按貼圖加入收藏": ["en": "WhatsApp / Signal / Telegram: Send via Share, or long-press the sticker to save to Favorites", "zh-Hans": "WhatsApp / Signal / Telegram：用分享发送，或长按贴图加入收藏", "ja": "WhatsApp / Signal / Telegram：共有で送信、またはスタンプを長押ししてお気に入りに追加", "ko": "WhatsApp / Signal / Telegram: 공유로 전송하거나 스티커를 길게 눌러 즐겨찾기에 추가하세요"],
+    "WhatsApp／Telegram 會將 GIF 轉為動畫訊息；動態貼圖包匯入將於下一版推出。": ["en": "WhatsApp / Telegram send GIFs as animated messages; sticker pack import is coming in the next update.", "zh-Hans": "WhatsApp／Telegram 会将 GIF 转为动态消息；动态贴图包导入将于下一版推出。", "ja": "WhatsApp／Telegram では GIF がアニメーションメッセージとして送信されます。スタンプパックの読み込みは次期アップデートで対応予定です。", "ko": "WhatsApp / Telegram은 GIF를 애니메이션 메시지로 전송합니다. 스티커 팩 가져오기는 다음 버전에서 지원될 예정입니다."],
+    "分享 GIF": ["en": "Share GIF", "zh-Hans": "分享 GIF", "ja": "GIF を共有", "ko": "GIF 공유"],
+    "分享 APNG": ["en": "Share APNG", "zh-Hans": "分享 APNG", "ja": "APNG を共有", "ko": "APNG 공유"],
 ]

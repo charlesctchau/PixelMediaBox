@@ -34,6 +34,7 @@ struct ResultReviewCard: View {
     @State private var saving = false
     @State private var saveError: String?
     @State private var showShare = false
+    @State private var shareItems: [URL] = []
     @State private var confirmDiscard = false
     @State private var successToken = 0
     @State private var isQuickSending = false
@@ -99,9 +100,21 @@ struct ResultReviewCard: View {
                     }
                     .disabled(saved || saving)
                 }
-                actionButton(kind.canSaveToPhotos ? L("分享") : L("分享 / 存至檔案"),
-                             icon: "square.and.arrow.up", tint: .purple) {
-                    showShare = true
+                if isAnimatedSticker {
+                    actionButton(L("分享 GIF"), icon: "square.and.arrow.up", tint: .purple) {
+                        shareItems = [outputs[1]]
+                        showShare = true
+                    }
+                    actionButton(L("分享 APNG"), icon: "square.and.arrow.up", tint: .indigo) {
+                        shareItems = [outputs[0]]
+                        showShare = true
+                    }
+                } else {
+                    actionButton(kind.canSaveToPhotos ? L("分享") : L("分享 / 存至檔案"),
+                                 icon: "square.and.arrow.up", tint: .purple) {
+                        shareItems = outputs
+                        showShare = true
+                    }
                 }
                 if onDiscard != nil {
                     actionButton(L("捨棄"), icon: "trash", tint: .red) {
@@ -111,7 +124,7 @@ struct ResultReviewCard: View {
             }
 
             if isAnimatedSticker {
-                Text(L("WhatsApp / Signal / Telegram：用分享傳送，或長按貼圖加入收藏"))
+                Text(L("WhatsApp／Telegram 會將 GIF 轉為動畫訊息；動態貼圖包匯入將於下一版推出。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,7 +178,7 @@ struct ResultReviewCard: View {
             value: isQuickSending ? BusyState(progress: quickSendProgress, colors: [.green, .mint]) : nil
         )
         .sheet(isPresented: $showShare) {
-            ShareSheet(items: outputs) { completed in
+            ShareSheet(items: shareItems.isEmpty ? outputs : shareItems) { completed in
                 if completed {
                     session.markResultHandled()
                     successToken += 1
