@@ -113,6 +113,14 @@ enum ToolSettings {
     static let pdfLayout = "pmb.pdf.layout"
     static let pdfScanEnhance = "pmb.pdf.scanEnhance"
 
+    // Sticker Maker tool
+    static let stickerDuration = "pmb.sticker.duration"
+    static let stickerFPS = "pmb.sticker.fps"
+    static let stickerStyle = "pmb.sticker.style"
+    static let stickerRemoveBG = "pmb.sticker.removeBG"
+    static let stickerOutline = "pmb.sticker.outline"
+    static let stickerCaptionPos = "pmb.sticker.captionPos"
+
     static let allKeys: [String] = [
         speedMultiplier, speedAudioMode, speedFPS, speedLockedTarget, speedReverse,
         compressPreset, compressCodec,
@@ -120,7 +128,8 @@ enum ToolSettings {
         audioGifMode, audioGifWidth, audioGifFPS,
         batchFormat, batchScale, batchQuality,
         stitchDirection, stitchSpacing, stitchWatermarkText, stitchWatermarkOpacity,
-        pdfLayout, pdfScanEnhance
+        pdfLayout, pdfScanEnhance,
+        stickerDuration, stickerFPS, stickerStyle, stickerRemoveBG, stickerOutline, stickerCaptionPos
     ]
 
     /// Removes all saved tool and app preferences so everything falls back to defaults.

@@ -52,7 +52,8 @@ struct ResultReviewCard: View {
                 (.compress, L("影片體積壓縮"), "arrow.down.right.and.arrow.up.left"),
                 (.cropRotate, L("畫面裁切旋轉"), "crop.rotate"),
                 (.audioGif, L("提取音訊 / GIF"), "waveform"),
-                (.trimMerge, L("快速剪輯合併"), "scissors")
+                (.trimMerge, L("快速剪輯合併"), "scissors"),
+                (.stickerMaker, L("動態貼圖工廠"), "face.smiling.inverse")
             ]
         case .image:
             return [
@@ -66,6 +67,12 @@ struct ResultReviewCard: View {
         }
     }
 
+    private var isAnimatedSticker: Bool {
+        outputs.count == 2
+            && outputs[0].pathExtension.lowercased() == "png"
+            && outputs[1].pathExtension.lowercased() == "gif"
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             HStack {
@@ -76,7 +83,7 @@ struct ResultReviewCard: View {
 
             // Video previews already play in the tool's preview card above.
             if kind != .video {
-                ResultPreviewView(outputs: outputs, kind: kind)
+                ResultPreviewView(outputs: outputs, kind: kind, isAnimatedSticker: isAnimatedSticker)
             }
 
             if let saveError {
@@ -101,6 +108,13 @@ struct ResultReviewCard: View {
                         if saved { discard() } else { confirmDiscard = true }
                     }
                 }
+            }
+
+            if isAnimatedSticker {
+                Text(L("WhatsApp / Signal / Telegram：用分享傳送，或長按貼圖加入收藏"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if kind == .video || !compatibleNextTools.isEmpty {
@@ -203,6 +217,9 @@ struct ResultReviewCard: View {
             do {
                 if kind == .video {
                     for u in outputs { try await PhotoLibrarySaver.saveVideo(u) }
+                } else if isAnimatedSticker {
+                    // Save the GIF fallback to Photos so animation is preserved in the library.
+                    try await PhotoLibrarySaver.saveImageFiles([outputs[1]])
                 } else {
                     try await PhotoLibrarySaver.saveImageFiles(outputs)
                 }
@@ -271,6 +288,7 @@ struct ResultReviewCard: View {
 struct ResultPreviewView: View {
     let outputs: [URL]
     let kind: OutputKind
+    var isAnimatedSticker: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var fullScreenItem: FullScreenPreviewItem?
@@ -278,7 +296,18 @@ struct ResultPreviewView: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Group {
-                switch kind {
+                if isAnimatedSticker {
+                    AnimatedGIFView(url: outputs[0])
+                        .frame(width: 220, height: 220)
+                        .background(CheckerboardBackground())
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            fullScreenItem = .gif(outputs[0])
+                        }
+                } else {
+                    switch kind {
                 case .gif:
                     AnimatedGIFView(url: outputs[0])
                         .frame(height: 240)
@@ -321,10 +350,11 @@ struct ResultPreviewView: View {
                 case .video, .other:
                     EmptyView()
                 }
+                }
             }
 
-            if kind == .gif || kind == .image || kind == .pdf {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                if kind == .gif || kind == .image || kind == .pdf {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.caption.bold())
                     .foregroundStyle(.white)
                     .padding(7)
@@ -418,5 +448,25 @@ struct ResultShownKey: PreferenceKey {
     static let defaultValue: URL? = nil
     static func reduce(value: inout URL?, nextValue: () -> URL?) {
         value = value ?? nextValue()
+    }
+}
+
+/// Subtle checkerboard pattern so transparent sticker edges are clearly visible.
+struct CheckerboardBackground: View {
+    var tileSize: CGFloat = 10
+
+    var body: some View {
+        Canvas { context, size in
+            let cols = Int(ceil(size.width / tileSize))
+            let rows = Int(ceil(size.height / tileSize))
+            for r in 0..<rows {
+                for c in 0..<cols {
+                    let isEven = (r + c).isMultiple(of: 2)
+                    let color = isEven ? Color.gray.opacity(0.18) : Color.gray.opacity(0.06)
+                    let rect = CGRect(x: CGFloat(c) * tileSize, y: CGFloat(r) * tileSize, width: tileSize, height: tileSize)
+                    context.fill(Path(rect), with: .color(color))
+                }
+            }
+        }
     }
 }

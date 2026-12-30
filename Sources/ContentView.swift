@@ -10,6 +10,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
     case privacyExif
     case stitchWatermark
     case imagesToPDF
+    case stickerMaker
 
     var id: String { rawValue }
 }
@@ -44,10 +45,10 @@ struct ContentView: View {
     @State private var pendingLaunch: ActiveToolLaunch?
     @State private var showSupport = false
     @State private var showSettings = false
-    @State private var mascotQuote: String = L("0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！")
+    @State private var mascotQuote: String = L("0 廣告、0 訂閱！10 大本機硬體加速工具已全部解鎖！")
 
     private let funnyQuotes = [
-        L("0 廣告、0 訂閱！9 大本機硬體加速工具已全部解鎖！"),
+        L("0 廣告、0 訂閱！10 大本機硬體加速工具已全部解鎖！"),
         L("其他 App 還要看 30 秒廣告？我連網路線都拔掉了！"),
         L("提示：縮時攝影選「花栗鼠加速」會讓老闆講話變超可愛。"),
         L("別擔心隱私，你的照片連 1 Byte 都不會離開這支 iPhone。")
@@ -134,6 +135,15 @@ struct ContentView: View {
             category: .photo,
             icon: .pdfScroll,
             accentColor: .red
+        ),
+        PixelToolItem(
+            kind: .stickerMaker,
+            title: L("動態貼圖工廠"),
+            subtitle: L("影片去背・漫畫風・聊天貼圖"),
+            funnyTag: L("貼圖製造機"),
+            category: .video,
+            icon: .sticker,
+            accentColor: .teal
         )
     ]
 
@@ -152,7 +162,7 @@ struct ContentView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             AnimatedBrandTitle(text: "B2ND PIXELBOX")
-                            Text(L("100% 離線原生引擎 • 9 大工具全開"))
+                            Text(L("100% 離線原生引擎 • 10 大工具全開"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -425,6 +435,8 @@ struct ToolWorkspaceSheet: View {
                         PhotoStitchWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .imagesToPDF:
                         ImagesToPDFWorkspaceView(tool: tool, initialURLs: initialURLs)
+                    case .stickerMaker:
+                        StickerMakerWorkspaceView(tool: tool, initialURLs: initialURLs)
                     }
                 }
                 .padding(18)

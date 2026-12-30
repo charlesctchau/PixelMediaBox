@@ -119,6 +119,7 @@ enum PixelIconType {
     case ghostPrivacy
     case stitchPuzzle
     case pdfScroll
+    case sticker
 
     var grid: [String] {
         switch self {
@@ -270,6 +271,21 @@ enum PixelIconType {
                 ".BWWWWWWWB..",
                 "..BBBBBBB...",
                 "............",
+                "............"
+            ]
+        case .sticker:
+            return [
+                "...BBBBBB...",
+                "..BYYYYYYB..",
+                ".BYYYYYYYYB.",
+                "BYYKYYYYKYYB",
+                "BYYKYYYYKYYB",
+                "BYYYYYYYYYYB",
+                "BYYRYYYYRYYB",
+                "BYYYRRRRYYYB",
+                ".BYYYYYYWWB.",
+                "..BYYYYWWB..",
+                "...BBBBWB...",
                 "............"
             ]
         }

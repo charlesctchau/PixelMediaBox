@@ -137,6 +137,20 @@ struct AnimatedPixelIcon: View {
             sprite(grid)
                 .rotation3DEffect(.degrees(25 * sin(t * 2.2)), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 0.6)
 
+        case .sticker:
+            // Bottom-right corner peels up and flips back.
+            let body = PixelGrid.layer(grid) { x, y in !(x >= 8 && y >= 8) }
+            let corner = PixelGrid.layer(grid) { x, y in x >= 8 && y >= 8 }
+            let peel = 0.5 + 0.5 * sin(t * 3.0)
+            let d = step(peel * 1.2, 0.5) * pixelSize
+            ZStack {
+                sprite(body)
+                sprite(corner)
+                    .scaleEffect(x: 1.0 - 0.15 * peel, y: 1.0 - 0.15 * peel, anchor: .topLeading)
+                    .rotationEffect(.degrees(-14 * peel), anchor: .topLeading)
+                    .offset(x: -d * 0.6, y: -d * 0.6)
+            }
+
         case .mascotBot:
             // Gentle pulse.
             sprite(grid).scaleEffect(1 + 0.05 * sin(t * 3))
