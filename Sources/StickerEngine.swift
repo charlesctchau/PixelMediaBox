@@ -29,11 +29,14 @@ enum StickerCaptionPosition: String, CaseIterable, Identifiable {
 struct StickerGenerationResult {
     let apngURL: URL
     let gifURL: URL
-    let apngSizeBytes: Int64
+    /// nil when the clip cannot fit in 500 KB even at the lowest quality.
+    let webp: FittedAnimation?
+    let apng: FittedAnimation
     let gifSizeBytes: Int64
-    let finalFPS: Int
-    let finalDimension: Int
-    let frameCount: Int
+    let gifFPS: Int
+    let webpSeconds: Double
+    /// Background removal was requested but no subject was found in any frame.
+    let subjectMissing: Bool
 }
 
 enum StickerEngineError: LocalizedError {
@@ -54,9 +57,7 @@ enum StickerEngineError: LocalizedError {
 
 enum StickerEngine {
     private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    private static let maxTargetBytes: Int64 = 500 * 1024
-
-    /// Generates a stylized, optionally background-removed 512x512 APNG + GIF sticker.
+    /// Generates a stylized, optionally background-removed 512x512 sticker (animated WebP, APNG, GIF).
     static func generateSticker(
         from videoURL: URL,
         startTime: Double,
@@ -136,29 +137,46 @@ enum StickerEngine {
             throw StickerEngineError.exportFailed(L("貼圖畫面處理失敗"))
         }
 
-        // Encode APNG & GIF using the user's chosen FPS and 512x512 canvas.
-        let currentFrames = processedImages
-        let currentFPS = fps
-        let currentDim = 512
+        let pixelFrames = processedImages.compactMap { PixelFrame(cgImage: $0) }
+        guard pixelFrames.count == processedImages.count else {
+            throw StickerEngineError.exportFailed(L("貼圖畫面處理失敗"))
+        }
 
-        let apngURL = try writeAPNG(frames: currentFrames, fps: currentFPS)
-        let apngSize = fileSize(apngURL)
-
+        // WhatsApp sticker: animated WebP, at most 500 KB.
+        let started = Date()
+        let webp = try StickerCompressor.fit(frames: pixelFrames, sourceFPS: fps) {
+            AnimatedWebPEncoder.encode(frames: $0, canvasWidth: $1, canvasHeight: $2)
+        }
+        let webpSeconds = Date().timeIntervalSince(started)
         onProgress(0.90)
-        let gifURL = try writeGIF(frames: currentFrames, fps: currentFPS)
-        let gifSize = fileSize(gifURL)
+
+        guard let apng = try StickerCompressor.fit(frames: pixelFrames, sourceFPS: fps, encode: {
+            APNGEncoder.encode(frames: $0, canvasWidth: $1, canvasHeight: $2)
+        }) else {
+            throw StickerEngineError.exportFailed(L("畫面太複雜，無法壓到 500 KB。請縮短長度或開啟去背。"))
+        }
+        let apngURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sticker_\(UUID().uuidString)")
+            .appendingPathExtension("png")
+        try apng.data.write(to: apngURL)
+        onProgress(0.95)
+
+        let gifURL = try writeGIF(frames: processedImages, fps: fps)
         onProgress(1.0)
 
-        print("[StickerEngine] Exported \(currentFrames.count) frames at \(currentDim)x\(currentDim) @ \(currentFPS) fps (APNG: \(apngSize) B, GIF: \(gifSize) B)")
+        print("[StickerEngine] \(pixelFrames.count) source frames @ \(fps) fps; "
+              + "WebP \(webp?.data.count ?? 0) B @ \(webp?.fps ?? 0) fps, colors \(webp?.colors ?? 0), \(String(format: "%.2f", webpSeconds)) s; "
+              + "APNG \(apng.data.count) B @ \(apng.fps) fps, colors \(apng.colors ?? 0); GIF \(fileSize(gifURL)) B")
 
         return StickerGenerationResult(
             apngURL: apngURL,
             gifURL: gifURL,
-            apngSizeBytes: apngSize,
-            gifSizeBytes: gifSize,
-            finalFPS: currentFPS,
-            finalDimension: currentDim,
-            frameCount: currentFrames.count
+            webp: webp,
+            apng: apng,
+            gifSizeBytes: fileSize(gifURL),
+            gifFPS: fps,
+            webpSeconds: webpSeconds,
+            subjectMissing: removeBackground && previousMask == nil
         )
     }
 
@@ -319,20 +337,16 @@ enum StickerEngine {
             let subjectUI = UIImage(cgImage: subject)
 
             if whiteOutline {
-                // Draw white silhouette at 8 radial offsets to form a 8px sticker border.
+                // Draw a white silhouette at radial offsets to form an 8 px sticker border.
                 let outlineRadius: CGFloat = 8
-                if let tinted = subjectUI.withTintColor(.white, renderingMode: .alwaysTemplate).cgImage {
-                    cgCtx.saveGState()
-                    let steps = 12
-                    for i in 0..<steps {
-                        let angle = (CGFloat(i) / CGFloat(steps)) * .pi * 2
-                        let dx = cos(angle) * outlineRadius
-                        let dy = sin(angle) * outlineRadius
-                        let offsetRect = drawRect.offsetBy(dx: dx, dy: dy)
-                        UIImage(cgImage: tinted).draw(in: offsetRect)
-                    }
-                    cgCtx.restoreGState()
+                let silhouette = subjectUI.withTintColor(.white, renderingMode: .alwaysOriginal)
+                cgCtx.saveGState()
+                let steps = 12
+                for i in 0..<steps {
+                    let angle = (CGFloat(i) / CGFloat(steps)) * .pi * 2
+                    silhouette.draw(in: drawRect.offsetBy(dx: cos(angle) * outlineRadius, dy: sin(angle) * outlineRadius))
                 }
+                cgCtx.restoreGState()
             }
 
             subjectUI.draw(in: drawRect)
@@ -383,46 +397,7 @@ enum StickerEngine {
         (text as NSString).draw(in: rect, withAttributes: fillAttributes)
     }
 
-    // MARK: - APNG & GIF Encoding
-
-    private static func writeAPNG(frames: [CGImage], fps: Int) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sticker_\(UUID().uuidString)")
-            .appendingPathExtension("png")
-
-        guard let dest = CGImageDestinationCreateWithURL(
-            url as CFURL,
-            UTType.png.identifier as CFString,
-            frames.count,
-            nil
-        ) else {
-            throw StickerEngineError.exportFailed(L("無法建立 APNG 檔案"))
-        }
-
-        let fileProperties: [CFString: Any] = [
-            kCGImagePropertyPNGDictionary: [
-                kCGImagePropertyAPNGLoopCount: 0
-            ]
-        ]
-        CGImageDestinationSetProperties(dest, fileProperties as CFDictionary)
-
-        let delay = 1.0 / Double(max(1, fps))
-        let frameProperties: [CFString: Any] = [
-            kCGImagePropertyPNGDictionary: [
-                kCGImagePropertyAPNGDelayTime: delay,
-                kCGImagePropertyAPNGUnclampedDelayTime: delay
-            ]
-        ]
-
-        for frame in frames {
-            CGImageDestinationAddImage(dest, frame, frameProperties as CFDictionary)
-        }
-
-        guard CGImageDestinationFinalize(dest) else {
-            throw StickerEngineError.exportFailed(L("APNG 編碼失敗"))
-        }
-        return url
-    }
+    // MARK: - GIF Encoding
 
     private static func writeGIF(frames: [CGImage], fps: Int) throws -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -461,17 +436,6 @@ enum StickerEngine {
             throw StickerEngineError.exportFailed(L("GIF 編碼失敗"))
         }
         return url
-    }
-
-    private static func resizeCGImage(_ image: CGImage, to dim: Int) -> CGImage? {
-        let size = CGSize(width: dim, height: dim)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        return renderer.image { _ in
-            UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size))
-        }.cgImage
     }
 
     private static func fileSize(_ url: URL) -> Int64 {

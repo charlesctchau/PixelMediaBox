@@ -7,11 +7,13 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 - The Xcode project is generated, not committed: `python3 gen_proj.py . com.charleschau.pixelmediabox`
 - Re-run after adding/removing files in Sources/ or editing gen_proj.py.
 - Build settings (version, build number, Info.plist keys, team JAG36BFG9V) live in gen_proj.py.
-- Sources/Info.plist holds only the UILaunchScreen dict; other keys are INFOPLIST_KEY_* in gen_proj.py.
+- Sources/Info.plist holds only the UILaunchScreen dict and LSApplicationQueriesSchemes (neither has an INFOPLIST_KEY_* setting); other keys are INFOPLIST_KEY_* in gen_proj.py.
 
 ## Build & verify
 - Simulator build: `NO_RUN=1 ./build.sh` (prints BUILD_OK on success).
 - Build + launch in simulator: `./build.sh`
+- Sticker encoder unit tests: `./test.sh` (`./test.sh sim` for the booted simulator)
+- The sticker tool can be hidden with `FeatureFlags.stickerTool`.
 - Always build after changes and fix all errors and warnings before reporting done.
 
 ## Code rules

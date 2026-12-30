@@ -37,6 +37,11 @@ struct StickerMakerWorkspaceView: View {
     @State private var resultOutputs: [URL]?
     @State private var resultMessage: String?
 
+    @StateObject private var packStore = StickerPackStore()
+    @State private var resultWebP: FittedAnimation?
+    @State private var addedToPack = false
+    @State private var subjectMissing = false
+
     private var selectedStyle: StickerStyle {
         ToolSettings.clampEnum(styleRaw, fallback: .original)
     }
@@ -73,6 +78,9 @@ struct StickerMakerWorkspaceView: View {
                             self.resultMessage = nil
                         }
                     )
+
+                    addToPackSection
+                    StickerPackCard(store: packStore, tint: tool.accentColor)
                 }
             }
             .toolMediaPane()
@@ -147,6 +155,10 @@ struct StickerMakerWorkspaceView: View {
                     ) {
                         startProcessing()
                     }
+                }
+
+                if resultOutputs == nil {
+                    StickerPackCard(store: packStore, tint: tool.accentColor)
                 }
             }
         }
@@ -265,6 +277,40 @@ struct StickerMakerWorkspaceView: View {
         .iosGlass(cornerRadius: 18)
     }
 
+    @ViewBuilder
+    private var addToPackSection: some View {
+        if subjectMissing {
+            Text(L("找不到主體，這張貼圖沒有去背。"))
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+        if let webp = resultWebP {
+            Button {
+                do {
+                    try packStore.add(webp.data)
+                    addedToPack = true
+                    HapticFeedback.notify(.success)
+                } catch {
+                    errorMessage = error.localizedDescription
+                    statusText = error.localizedDescription
+                }
+            } label: {
+                Label(addedToPack ? L("已加入貼圖包") : L("加入貼圖包"),
+                      systemImage: addedToPack ? "checkmark.circle.fill" : "plus.circle.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .iosGlass(cornerRadius: 14, tint: tool.accentColor)
+            }
+            .buttonStyle(.plain)
+            .disabled(addedToPack || packStore.isFull)
+        } else {
+            Text(L("畫面太複雜，WhatsApp 貼圖無法壓到 500 KB。請縮短長度或開啟去背。"))
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+
     private var captionCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("貼圖文字（選填）")).font(.subheadline.bold())
@@ -365,12 +411,15 @@ struct StickerMakerWorkspaceView: View {
                 await MainActor.run {
                     isProcessing = false
                     session.endExport()
-                    let apngKB = Double(res.apngSizeBytes) / 1024.0
-                    let gifKB = Double(res.gifSizeBytes) / 1024.0
-                    let summary = String(
-                        format: L("貼圖完成！APNG %.0f KB・GIF %.0f KB（%d×%d, %d fps）"),
-                        apngKB, gifKB, res.finalDimension, res.finalDimension, res.finalFPS
-                    )
+                    let summary = [
+                        L("貼圖完成！（512×512）"),
+                        res.webp.map { describe("WebP", $0) },
+                        describe("APNG", res.apng),
+                        "GIF \(res.gifSizeBytes / 1024) KB・\(res.gifFPS) fps"
+                    ].compactMap { $0 }.joined(separator: "\n")
+                    resultWebP = res.webp
+                    addedToPack = false
+                    subjectMissing = res.subjectMissing
                     statusText = summary
                     resultMessage = summary
                     resultOutputs = [res.apngURL, res.gifURL]
@@ -396,6 +445,15 @@ struct StickerMakerWorkspaceView: View {
                 }
             }
         }
+    }
+
+    /// "WebP 412 KB・8 fps・64 colors", showing the frame rate actually used.
+    private func describe(_ format: String, _ animation: FittedAnimation) -> String {
+        var text = "\(format) \(animation.data.count / 1024) KB・\(animation.fps) fps"
+        if let colors = animation.colors {
+            text += "・" + L("%@ 色", String(colors))
+        }
+        return text
     }
 
     private func cancelProcessing() {

@@ -22,6 +22,11 @@ enum OutputKind {
     var canSaveToPhotos: Bool { [.video, .gif, .image].contains(self) }
 }
 
+struct ShareRequest: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+}
+
 // MARK: - Review card: preview, then Save / Share / Discard
 
 struct ResultReviewCard: View {
@@ -33,8 +38,8 @@ struct ResultReviewCard: View {
     @State private var saved = false
     @State private var saving = false
     @State private var saveError: String?
-    @State private var showShare = false
-    @State private var shareItems: [URL] = []
+    // The sheet payload travels with the presentation, so it can never be read stale.
+    @State private var shareRequest: ShareRequest?
     @State private var confirmDiscard = false
     @State private var successToken = 0
     @State private var isQuickSending = false
@@ -55,7 +60,7 @@ struct ResultReviewCard: View {
                 (.audioGif, L("提取音訊 / GIF"), "waveform"),
                 (.trimMerge, L("快速剪輯合併"), "scissors"),
                 (.stickerMaker, L("動態貼圖工廠"), "face.smiling.inverse")
-            ]
+            ].filter { $0.kind != .stickerMaker || FeatureFlags.stickerTool }
         case .image:
             return [
                 (.privacyExif, L("隱私 EXIF 清除"), "eye.slash.fill"),
@@ -102,18 +107,15 @@ struct ResultReviewCard: View {
                 }
                 if isAnimatedSticker {
                     actionButton(L("分享 GIF"), icon: "square.and.arrow.up", tint: .purple) {
-                        shareItems = [outputs[1]]
-                        showShare = true
+                        shareRequest = ShareRequest(urls: [outputs[1]])
                     }
                     actionButton(L("分享 APNG"), icon: "square.and.arrow.up", tint: .indigo) {
-                        shareItems = [outputs[0]]
-                        showShare = true
+                        shareRequest = ShareRequest(urls: [outputs[0]])
                     }
                 } else {
                     actionButton(kind.canSaveToPhotos ? L("分享") : L("分享 / 存至檔案"),
                                  icon: "square.and.arrow.up", tint: .purple) {
-                        shareItems = outputs
-                        showShare = true
+                        shareRequest = ShareRequest(urls: outputs)
                     }
                 }
                 if onDiscard != nil {
@@ -124,7 +126,7 @@ struct ResultReviewCard: View {
             }
 
             if isAnimatedSticker {
-                Text(L("WhatsApp／Telegram 會將 GIF 轉為動畫訊息；動態貼圖包匯入將於下一版推出。"))
+                Text(L("分享 GIF / APNG 會以圖片或影片訊息傳送；要當貼圖使用，請加入貼圖包後按「加入 WhatsApp」。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,8 +179,8 @@ struct ResultReviewCard: View {
             key: BusyStateKey.self,
             value: isQuickSending ? BusyState(progress: quickSendProgress, colors: [.green, .mint]) : nil
         )
-        .sheet(isPresented: $showShare) {
-            ShareSheet(items: shareItems.isEmpty ? outputs : shareItems) { completed in
+        .sheet(item: $shareRequest) { request in
+            ShareSheet(items: request.urls) { completed in
                 if completed {
                     session.markResultHandled()
                     successToken += 1
@@ -423,6 +425,21 @@ struct AnimatedGIFView: View {
         }
     }
 
+    /// Frame delay of a GIF, APNG or animated WebP.
+    nonisolated private static func frameDelay(_ props: [CFString: Any]) -> Double? {
+        if let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+            return (gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                ?? (gif[kCGImagePropertyGIFDelayTime] as? Double)
+        }
+        if let webp = props[kCGImagePropertyWebPDictionary] as? [CFString: Any] {
+            return (webp[kCGImagePropertyWebPUnclampedDelayTime] as? Double)
+                ?? (webp[kCGImagePropertyWebPDelayTime] as? Double)
+        }
+        let png = props[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+        return (png?[kCGImagePropertyAPNGUnclampedDelayTime] as? Double)
+            ?? (png?[kCGImagePropertyAPNGDelayTime] as? Double)
+    }
+
     nonisolated static func decode(_ url: URL) -> (frames: [UIImage], delay: Double) {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return ([], 0.1) }
         var frames: [UIImage] = []
@@ -431,9 +448,7 @@ struct AnimatedGIFView: View {
             guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
             if i == 0,
                let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any],
-               let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
-                let d = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
-                    ?? (gif[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+               let d = frameDelay(props) {
                 delay = max(0.02, d)
             }
             frames.append(UIImage(cgImage: cg))
