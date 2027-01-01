@@ -1,4 +1,5 @@
 import os
+import plistlib
 import sys
 import uuid
 
@@ -14,6 +15,10 @@ resource_files = sorted(
     if (f.endswith(".xcprivacy") and os.path.isfile(os.path.join(sources_dir, f)))
     or (f.endswith(".lproj") and os.path.isdir(os.path.join(sources_dir, f)))
 )
+fonts_dir = os.path.join(sources_dir, "Fonts")
+font_files = sorted(f for f in os.listdir(fonts_dir) if f.endswith((".ttf", ".otf"))) if os.path.isdir(fonts_dir) else []
+license_files = sorted(f for f in os.listdir(fonts_dir) if f.endswith(".txt")) if os.path.isdir(fonts_dir) else []
+resource_files += [f"Fonts/{f}" for f in font_files + license_files]
 if not swift_files:
     raise SystemExit("No .swift files found under Sources/")
 
@@ -22,6 +27,14 @@ def gen_id():
 
 proj_dir = os.path.join(src_root, "PixelMediaBox.xcodeproj")
 os.makedirs(proj_dir, exist_ok=True)
+
+# UIAppFonts is an array, which has no INFOPLIST_KEY_ setting, so the generated project gets its own
+# copy of Info.plist with the bundled fonts added.
+with open(os.path.join(sources_dir, "Info.plist"), "rb") as source:
+    info = plistlib.load(source)
+info["UIAppFonts"] = font_files
+with open(os.path.join(proj_dir, "Info.plist"), "wb") as out:
+    plistlib.dump(info, out)
 
 main_g, src_g, prod_g, app_ref, target_id, proj_id = [gen_id() for _ in range(6)]
 cfg_p, cfg_t, pd_id, pr_id, td_id, tr_id, phase_id = [gen_id() for _ in range(7)]
@@ -62,7 +75,7 @@ for f in swift_files:
 
 for f in resource_files:
     pbx.append(f"\t\t{bfiles[f]} /* {f} in Resources */ = {{isa = PBXBuildFile; fileRef = {frefs[f]}; }};")
-    pbx.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = {'folder' if f.endswith('.lproj') else 'text.xml'}; path = {f}; sourceTree = \"<group>\"; }};")
+    pbx.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = {'folder' if f.endswith('.lproj') else 'file' if f.startswith('Fonts/') else 'text.xml'}; path = \"{f}\"; sourceTree = \"<group>\"; }};")
 
 res_files = [bfiles[f] for f in resource_files]
 if has_assets:
@@ -82,8 +95,8 @@ pbx += [
     f"\t\t{proj_id} = {{isa = PBXProject; attributes = {{BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; }}; buildConfigurationList = {cfg_p}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, \"zh-Hant\", \"zh-Hans\", ja, ko); mainGroup = {main_g}; productRefGroup = {prod_g}; projectDirPath = \"\"; projectRoot = \"\"; targets = ({target_id}); }};",
     f"\t\t{pd_id} = {{isa = XCBuildConfiguration; buildSettings = {{ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; DEAD_CODE_STRIPPING = YES; ENABLE_STRICT_OBJC_MSGSEND = YES; ENABLE_USER_SCRIPT_SANDBOXING = YES; GCC_NO_COMMON_BLOCKS = YES; STRING_CATALOG_GENERATE_SYMBOLS = YES; SWIFT_EMIT_LOC_STRINGS = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }}; name = Debug; }};",
     f"\t\t{pr_id} = {{isa = XCBuildConfiguration; buildSettings = {{ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; DEAD_CODE_STRIPPING = YES; ENABLE_STRICT_OBJC_MSGSEND = YES; ENABLE_USER_SCRIPT_SANDBOXING = YES; GCC_NO_COMMON_BLOCKS = YES; STRING_CATALOG_GENERATE_SYMBOLS = YES; SWIFT_EMIT_LOC_STRINGS = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }}; name = Release; }};",
-    f"\t\t{td_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_FILE = Sources/Info.plist; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Saves your processed videos and photos to your photo library.\"; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; MARKETING_VERSION = 1.5; CURRENT_PROJECT_VERSION = 2027010201; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1,2\"; }}; name = Debug; }};",
-    f"\t\t{tr_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_FILE = Sources/Info.plist; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Saves your processed videos and photos to your photo library.\"; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; MARKETING_VERSION = 1.5; CURRENT_PROJECT_VERSION = 2027010201; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1,2\"; }}; name = Release; }};",
+    f"\t\t{td_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_FILE = PixelMediaBox.xcodeproj/Info.plist; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Saves your processed videos and photos to your photo library.\"; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; MARKETING_VERSION = 1.5; CURRENT_PROJECT_VERSION = 2027010201; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1,2\"; }}; name = Debug; }};",
+    f"\t\t{tr_id} = {{isa = XCBuildConfiguration; buildSettings = {{CODE_SIGN_STYLE = Automatic; {target_extras}GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; INFOPLIST_FILE = PixelMediaBox.xcodeproj/Info.plist; INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = \"Saves your processed videos and photos to your photo library.\"; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"; MARKETING_VERSION = 1.5; CURRENT_PROJECT_VERSION = 2027010201; PRODUCT_BUNDLE_IDENTIFIER = \"{bundle_id}\"; PRODUCT_NAME = \"$(TARGET_NAME)\"; TARGETED_DEVICE_FAMILY = \"1,2\"; }}; name = Release; }};",
     f"\t\t{cfg_p} = {{isa = XCConfigurationList; buildConfigurations = ({pd_id}, {pr_id}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};",
     f"\t\t{cfg_t} = {{isa = XCConfigurationList; buildConfigurations = ({td_id}, {tr_id}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};",
     "\t};",

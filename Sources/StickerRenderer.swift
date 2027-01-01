@@ -93,20 +93,30 @@ enum StickerRenderer {
     // MARK: Composition
 
     /// Style, background removal, auto-crop, outline and caption on a square canvas of `pixels`.
-    static func compose(_ clip: StickerClip, request: StickerRequest, pixels: Int) throws -> [CGImage] {
-        try clip.frames.indices.map { i in
+    /// `order` lists the source frames to output; the caption animates along that output sequence.
+    static func compose(_ clip: StickerClip, request: StickerRequest, pixels: Int, order: [Int]? = nil) throws -> [CGImage] {
+        let order = order ?? Array(clip.frames.indices)
+        let painter = CaptionPainter(request.caption, scale: CGFloat(pixels) / StickerLayout.canvas)
+        return try order.enumerated().map { position, index in
             try Task.checkCancellation()
-            return try frame(clip, index: i, request: request, pixels: pixels)
+            let motion = CaptionMotion.at(request.caption.animation, index: position, count: order.count,
+                                          fps: request.fps, characters: painter?.characterCount ?? 0)
+            return try frame(clip, index: index, request: request, pixels: pixels, painter: painter, motion: motion)
         }
     }
 
-    static func frame(_ clip: StickerClip, index: Int, request: StickerRequest, pixels: Int) throws -> CGImage {
+    static func frame(
+        _ clip: StickerClip, index: Int, request: StickerRequest, pixels: Int,
+        painter: CaptionPainter? = nil, motion: CaptionMotion = CaptionMotion()
+    ) throws -> CGImage {
         let source = clip.frames[index]
         let mask = clip.masks[index]
         let styled = stylized(CIImage(cgImage: source), style: request.style)
+        let painter = painter ?? CaptionPainter(request.caption, scale: CGFloat(pixels) / StickerLayout.canvas)
         guard let subject = cutOut(styled, mask: mask),
               let image = render(subject, crop: clip.crop, request: request,
-                                 outline: mask == nil ? nil : request.outline, pixels: pixels) else {
+                                 outline: mask == nil ? nil : request.outline, pixels: pixels,
+                                 painter: painter, motion: motion) else {
             throw StickerEngineError.exportFailed(L("貼圖畫面處理失敗"))
         }
         return image
@@ -168,7 +178,8 @@ enum StickerRenderer {
     }
 
     private static func render(_ subject: CGImage, crop: CGRect?, request: StickerRequest,
-                               outline: StickerOutline?, pixels: Int) -> CGImage? {
+                               outline: StickerOutline?, pixels: Int,
+                               painter: CaptionPainter?, motion: CaptionMotion) -> CGImage? {
         let size = StickerLayout.canvas
         let caption = request.caption.trimmed
         let onTop = request.caption.position == .top
@@ -199,9 +210,7 @@ enum StickerRenderer {
         return canvas { _ in
             if let border { UIImage(cgImage: border).draw(in: bounds) }
             UIImage(cgImage: layer).draw(in: bounds)
-            if !caption.isEmpty {
-                drawCaption(request.caption, in: StickerLayout.captionBand(onTop: onTop))
-            }
+            painter?.draw(motion)
         }
     }
 
@@ -227,89 +236,5 @@ enum StickerRenderer {
         fill.backgroundImage = shape
         guard let output = fill.outputImage else { return nil }
         return ciContext.createCGImage(output, from: input.extent)
-    }
-
-    // MARK: Caption
-
-    private static func color(_ rgb: StickerRGB) -> UIColor {
-        UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
-    }
-
-    static func captionFont(_ preset: StickerCaptionPreset, size: CGFloat) -> UIFont {
-        func system(_ weight: UIFont.Weight, _ design: UIFontDescriptor.SystemDesign) -> UIFont {
-            let base = UIFont.systemFont(ofSize: size, weight: weight)
-            return UIFont(descriptor: base.fontDescriptor.withDesign(design) ?? base.fontDescriptor, size: size)
-        }
-        switch preset {
-        case .cute: return system(.heavy, .rounded)
-        case .comic: return system(.heavy, .default)
-        case .pop: return system(.bold, .default)
-        case .handwriting: return system(.medium, .rounded)
-        case .minimal: return system(.semibold, .default)
-        }
-    }
-
-    /// Extra layers under the fill: (stroke color, stroke width in percent of the point size, offset).
-    private static func strokes(_ caption: StickerCaption) -> [(UIColor, Double, CGFloat)] {
-        let fill = caption.color
-        switch caption.preset {
-        case .cute:
-            let edge = fill == .white ? StickerRGB(hex: 0xFF5C8A) : .white
-            return [(color(edge), 18, 0)]
-        case .comic:
-            let edge: StickerRGB = fill == .black ? .white : .black
-            return [(color(edge), 22, 0)]
-        case .pop:
-            // A contrasting stroke over a hard offset shadow.
-            let pairs: [UInt32: UInt32] = [0xFFFFFF: 0xFF2D55, 0x111111: 0xFFD60A, 0xFF4D6D: 0xFFF3B0,
-                                           0xFFD60A: 0x2F2FA2, 0x2F80ED: 0xFFFFFF, 0x34C759: 0x111111]
-            let edge = color(pairs[fill.hex].map(StickerRGB.init(hex:)) ?? (fill.isLight ? .black : .white))
-            return [(color(.black), 16, 5), (edge, 16, 0)]
-        case .handwriting:
-            return [(color(fill.isLight ? .black : .white), 9, 0)]
-        case .minimal:
-            return []
-        }
-    }
-
-    /// Centers the caption in its band, shrinking long text until it fits.
-    private static func drawCaption(_ caption: StickerCaption, in band: CGRect) {
-        let text = caption.trimmed as NSString
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        paragraph.lineBreakMode = .byWordWrapping
-        let box = band.insetBy(dx: 20, dy: 6)
-        var pointSize: CGFloat = 56
-        var attributes: [NSAttributedString.Key: Any] = [:]
-        var height: CGFloat = 0
-        repeat {
-            attributes = [.font: captionFont(caption.preset, size: pointSize), .paragraphStyle: paragraph,
-                          .foregroundColor: color(caption.color)]
-            // Slant with an attribute: Chinese, Japanese and Korean have no italic faces.
-            if caption.preset == .handwriting { attributes[.obliqueness] = 0.2 }
-            height = text.boundingRect(
-                with: CGSize(width: box.width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil
-            ).height.rounded(.up)
-            pointSize -= 2
-        } while height > box.height && pointSize > 14
-
-        let rect = CGRect(x: box.minX, y: box.midY - min(height, box.height) / 2, width: box.width, height: min(height, box.height))
-        let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        for (edge, width, offset) in strokes(caption) {
-            var stroke = attributes
-            stroke[.strokeColor] = edge
-            stroke[.foregroundColor] = edge
-            stroke[.strokeWidth] = -width
-            text.draw(with: rect.offsetBy(dx: offset, dy: offset), options: options, attributes: stroke, context: nil)
-        }
-        if caption.preset == .minimal {
-            let shadow = NSShadow()
-            shadow.shadowColor = UIColor.black.withAlphaComponent(caption.color.isLight ? 0.75 : 0.35)
-            shadow.shadowBlurRadius = 8
-            shadow.shadowOffset = CGSize(width: 0, height: 3)
-            attributes[.shadow] = shadow
-        }
-        text.draw(with: rect, options: options, attributes: attributes, context: nil)
     }
 }

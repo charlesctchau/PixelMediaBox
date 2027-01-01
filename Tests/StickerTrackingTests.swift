@@ -71,3 +71,32 @@ final class StickerTrackingTests: XCTestCase {
         XCTAssertEqual(TextBoxes.interpolate([:], count: 2), [[], []])
     }
 }
+
+final class CaptionMotionTests: XCTestCase {
+    private func motions(_ animation: StickerCaptionAnimation, count: Int = 16, characters: Int = 5) -> [CaptionMotion] {
+        (0..<count).map { CaptionMotion.at(animation, index: $0, count: count, fps: 8, characters: characters) }
+    }
+
+    func testStillCaptionDoesNotMove() {
+        XCTAssertEqual(motions(.none), Array(repeating: CaptionMotion(), count: 16))
+    }
+
+    func testEveryAnimationStartsAtRestAndMoves() {
+        for animation in StickerCaptionAnimation.allCases where animation != .none {
+            let all = motions(animation)
+            XCTAssertGreaterThan(Set(all.map { "\($0)" }).count, 2, animation.rawValue)
+            if animation != .typewriter { XCTAssertEqual(all[0], CaptionMotion(), animation.rawValue) }
+        }
+    }
+
+    func testBounceOnlyGoesUpWithinItsHeight() {
+        XCTAssertTrue(motions(.bounce).allSatisfy { $0.offsetY <= 0 && $0.offsetY >= -CaptionMotion.bounceHeight })
+    }
+
+    func testTypewriterRevealsInOrderAndThenHolds() {
+        let shown = motions(.typewriter).compactMap(\.visibleCharacters)
+        XCTAssertEqual(shown.first, 1)
+        XCTAssertEqual(shown, shown.sorted())
+        XCTAssertEqual(Array(shown.suffix(4)), [5, 5, 5, 5])
+    }
+}

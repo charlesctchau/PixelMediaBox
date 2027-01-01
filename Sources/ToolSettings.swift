@@ -123,6 +123,7 @@ enum ToolSettings {
     static let stickerOutlineWidth = "pmb.sticker.outlineWidth"
     static let stickerCaptionStyle = "pmb.sticker.captionStyle"
     static let stickerCaptionColor = "pmb.sticker.captionColor"
+    static let stickerCaptionAnimation = "pmb.sticker.captionAnimation"
     static let stickerRemoveText = "pmb.sticker.removeText"
     static let stickerCaptionPos = "pmb.sticker.captionPos"
 
@@ -135,7 +136,7 @@ enum ToolSettings {
         stitchDirection, stitchSpacing, stitchWatermarkText, stitchWatermarkOpacity,
         pdfLayout, pdfScanEnhance,
         stickerDuration, stickerFPS, stickerStyle, stickerRemoveBG, stickerCaptionPos,
-        stickerOutlineKind, stickerOutlineColor, stickerOutlineWidth, stickerCaptionStyle, stickerCaptionColor, stickerRemoveText
+        stickerOutlineKind, stickerOutlineColor, stickerOutlineWidth, stickerCaptionStyle, stickerCaptionColor, stickerCaptionAnimation, stickerRemoveText
     ]
 
     /// Removes all saved tool and app preferences so everything falls back to defaults.

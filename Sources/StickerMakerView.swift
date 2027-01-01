@@ -28,6 +28,7 @@ struct StickerMakerWorkspaceView: View {
     @AppStorage(ToolSettings.stickerCaptionStyle) private var captionStyleRaw: String = StickerCaptionPreset.comic.rawValue
     @AppStorage(ToolSettings.stickerCaptionColor) private var captionColorHex: Int = 0xFFFFFF
     @AppStorage(ToolSettings.stickerCaptionPos) private var captionPosRaw: String = StickerCaptionPosition.bottom.rawValue
+    @AppStorage(ToolSettings.stickerCaptionAnimation) private var captionAnimationRaw: String = StickerCaptionAnimation.none.rawValue
     @AppStorage(ToolSettings.stickerRemoveText) private var removeText: Bool = false
 
     @State private var caption: String = ""
@@ -36,6 +37,7 @@ struct StickerMakerWorkspaceView: View {
     @State private var previewMode: StickerPreviewMode = .sticker
     @State private var isScrubbing = false
     @StateObject private var preview = StickerPreviewModel()
+    @StateObject private var fonts = StickerFontStore()
 
     private enum ControlTab: String, CaseIterable, Identifiable {
         case clip = "片段"
@@ -77,6 +79,10 @@ struct StickerMakerWorkspaceView: View {
     private var outlineWidth: StickerOutlineThickness { ToolSettings.clampEnum(outlineWidthRaw, fallback: .medium) }
     private var captionStyle: StickerCaptionPreset { ToolSettings.clampEnum(captionStyleRaw, fallback: .comic) }
 
+    private var captionAnimation: StickerCaptionAnimation {
+        ToolSettings.clampEnum(captionAnimationRaw, fallback: .none)
+    }
+
     private var outline: StickerOutline? {
         let color: StickerRGB
         switch outlineKind {
@@ -99,7 +105,8 @@ struct StickerMakerWorkspaceView: View {
                 style: selectedStyle, removeBackground: removeBackground, outline: outline,
                 caption: StickerCaption(text: caption, preset: captionStyle,
                                         color: StickerRGB(hex: UInt32(truncatingIfNeeded: captionColorHex)),
-                                        position: selectedCaptionPos),
+                                        position: selectedCaptionPos, animation: captionAnimation,
+                                        downloadedFont: fonts.usableName(captionStyle)),
                 removeText: removeText, selection: selection)
         }
     }
@@ -149,6 +156,7 @@ struct StickerMakerWorkspaceView: View {
         }
         .onAppear {
             clampStoredSettings()
+            fonts.activateRemembered()
             if videoURL == nil, let first = initialURLs.first {
                 videoURL = first
                 loadVideoMetadata(first)
@@ -507,26 +515,17 @@ struct StickerMakerWorkspaceView: View {
                 .textFieldStyle(.roundedBorder)
                 .doneSubmit()
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(StickerCaptionPreset.allCases) { preset in
-                        let isSelected = captionStyle == preset
-                        Button {
-                            HapticFeedback.selection()
-                            captionStyleRaw = preset.rawValue
-                        } label: {
-                            Text(L(preset.rawValue))
-                                .font(Font(StickerRenderer.captionFont(preset, size: 15)))
-                                .italic(preset == .handwriting)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(isSelected ? tool.accentColor.opacity(0.3) : Color.secondary.opacity(0.12), in: Capsule())
+            // Two rows, so the downloadable fonts are not hidden off screen.
+            ForEach([false, true], id: \.self) { downloadable in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(StickerCaptionPreset.allCases.filter { ($0.downloadName != nil) == downloadable }) { preset in
+                            captionStyleChip(preset)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
+            captionFontStatus
 
             HStack(spacing: 12) {
                 ForEach(Array(StickerPalette.captionColors.enumerated()), id: \.offset) { index, rgb in
@@ -548,6 +547,14 @@ struct StickerMakerWorkspaceView: View {
                 }
             }
 
+            Text(L("文字動畫")).font(.caption).foregroundStyle(.secondary)
+            Picker("", selection: $captionAnimationRaw) {
+                ForEach(StickerCaptionAnimation.allCases) { animation in
+                    Text(L(animation.rawValue)).tag(animation.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+
             HStack {
                 Text(L("文字位置")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -564,6 +571,58 @@ struct StickerMakerWorkspaceView: View {
         .iosGlass(cornerRadius: 18)
     }
 
+    private func captionStyleChip(_ preset: StickerCaptionPreset) -> some View {
+        let isSelected = captionStyle == preset
+        let state = preset.downloadName.map(fonts.state)
+        return Button {
+            HapticFeedback.selection()
+            captionStyleRaw = preset.rawValue
+            if let name = preset.downloadName { fonts.fetch(name) }
+        } label: {
+            HStack(spacing: 4) {
+                Text(L(preset.rawValue))
+                    .font(Font(CaptionPainter.font(preset, size: 15, downloaded: fonts.usableName(preset))))
+                    .italic(preset == .comic)
+                switch state {
+                case .notDownloaded, .failed:
+                    Image(systemName: "arrow.down.circle").font(.caption)
+                case .downloading(let fraction):
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.circular)
+                        .controlSize(.mini)
+                case .ready, nil:
+                    EmptyView()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(isSelected ? tool.accentColor.opacity(0.3) : Color.secondary.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var captionFontStatus: some View {
+        if let name = captionStyle.downloadName {
+            switch fonts.state(name) {
+            case .downloading(let fraction):
+                ProgressView(value: fraction) {
+                    Text(L("正在下載字型… %@%", String(Int(fraction * 100)))).font(.caption2)
+                }
+            case .failed:
+                Button(L("字型下載失敗，暫時使用蘋方字體。點一下重試")) { fonts.fetch(name) }
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            case .notDownloaded:
+                Button(L("此字型需要下載，點一下下載")) { fonts.fetch(name) }
+                    .font(.caption)
+            case .ready:
+                EmptyView()
+            }
+        }
+    }
+
     // MARK: - Actions
 
     private func clampStoredSettings() {
@@ -574,6 +633,7 @@ struct StickerMakerWorkspaceView: View {
         outlineKindRaw = outlineKind.rawValue
         outlineWidthRaw = outlineWidth.rawValue
         captionStyleRaw = captionStyle.rawValue
+        captionAnimationRaw = captionAnimation.rawValue
     }
 
     /// Keeps or removes one detected object. The last kept object cannot be removed.

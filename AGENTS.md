@@ -8,6 +8,8 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 - Re-run after adding/removing files in Sources/ or editing gen_proj.py.
 - Build settings (version, build number, Info.plist keys, team JAG36BFG9V) live in gen_proj.py.
 - Sources/Info.plist holds only the UILaunchScreen dict and LSApplicationQueriesSchemes (neither has an INFOPLIST_KEY_* setting); other keys are INFOPLIST_KEY_* in gen_proj.py.
+- Fonts and their licenses live in Sources/Fonts. gen_proj.py bundles them and writes UIAppFonts into a generated copy of Info.plist (inside the .xcodeproj).
+- Downloadable Apple fonts (StickerFonts.swift) are fetched only when the user picks one.
 
 ## Build & verify
 - Simulator build: `NO_RUN=1 ./build.sh` (prints BUILD_OK on success).

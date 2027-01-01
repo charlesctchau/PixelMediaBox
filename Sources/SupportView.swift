@@ -68,6 +68,7 @@ struct SupportView: View {
     @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppAppearance.system.rawValue
     @State private var confirmResetSettings = false
     @State private var didResetSettings = false
+    @State private var showLicenses = false
 
     private var preferredScheme: ColorScheme? {
         if let override = UserDefaults.standard.string(forKey: "PMB_APPEARANCE")?.lowercased() {
@@ -129,6 +130,9 @@ struct SupportView: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
 
+                    Button(L("開放原始碼授權")) { showLicenses = true }
+                        .font(.caption)
+
                     VStack(spacing: 6) {
                         Button {
                             confirmResetSettings = true
@@ -154,6 +158,7 @@ struct SupportView: View {
             }
         }
         .preferredColorScheme(preferredScheme)
+        .sheet(isPresented: $showLicenses) { LicensesView() }
         .confirmationDialog(
             L("要重設所有工具的記憶設定嗎？"),
             isPresented: $confirmResetSettings,
@@ -200,6 +205,39 @@ struct SupportView: View {
                 .iosGlass(cornerRadius: 16, tint: link.adaptiveTint(for: colorScheme))
             }
             .buttonStyle(.plain)
+        }
+    }
+}
+
+// MARK: - Third-party licenses
+
+struct LicensesView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private func text(_ name: String) -> String {
+        Bundle.main.url(forResource: name, withExtension: "txt")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("jf open huninn (SIL Open Font License 1.1)").font(.headline)
+                    Text(text("OFL")).font(.caption2.monospaced())
+                    Text("Kosugi Maru (Apache License 2.0)").font(.headline)
+                    Text(text("Apache-2.0")).font(.caption2.monospaced())
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle(L("開放原始碼授權"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("關閉")) { dismiss() }
+                }
+            }
         }
     }
 }

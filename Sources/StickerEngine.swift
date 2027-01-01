@@ -94,13 +94,17 @@ enum StickerEngine {
         let size = Int(StickerLayout.canvas)
         let normal = try StickerRenderer.compose(clip, request: request, pixels: size)
 
-        let boomerang = normal + normal.dropFirst().dropLast().reversed()
+        // Recompose rather than reorder, so the caption animation runs forward through each variant.
+        let indices = Array(normal.indices)
+        let boomerang = try StickerRenderer.compose(clip, request: request, pixels: size,
+                                                    order: indices + indices.dropFirst().dropLast().reversed())
         let first = try fitted(boomerang, fps: request.fps)
         onProgress(0.75)
 
         let alternate: [CGImage]
         if request.style == .original {
-            alternate = stride(from: 0, to: normal.count, by: 2).map { normal[$0] }
+            alternate = try StickerRenderer.compose(clip, request: request, pixels: size,
+                                                    order: Array(stride(from: 0, to: normal.count, by: 2)))
         } else {
             var restyled = request
             restyled.style = request.style == .comic ? .pixel : .comic
