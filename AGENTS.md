@@ -33,6 +33,8 @@ SwiftUI, iOS 17+, universal (iPhone + iPad, portrait + landscape), no third-part
 
 ## Layout & animation
 - Tool workspaces use ToolSplitLayout: children marked .toolMediaPane() go left on wide screens (>= 700pt), controls go right.
+- The sticker tool uses ToolSplitLayout(pinsMedia: true): the preview stays put and the controls scroll, so its sheet has no outer ScrollView.
+- Sticker preview, thumbnails and export share StickerRenderer. Vision masks need a real device or a Mac Catalyst binary; the simulator finds none.
 - iPad presents tools full screen (adaptiveToolPresentation); iPhone uses a large sheet.
 - Tool icons use AnimatedPixelIcon (per-function animation). No generic bounce. SNS tiles use .squashStretch().
 

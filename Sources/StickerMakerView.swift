@@ -22,11 +22,30 @@ struct StickerMakerWorkspaceView: View {
     @AppStorage(ToolSettings.stickerFPS) private var fps: Int = 12
     @AppStorage(ToolSettings.stickerStyle) private var styleRaw: String = StickerStyle.original.rawValue
     @AppStorage(ToolSettings.stickerRemoveBG) private var removeBackground: Bool = true
-    @AppStorage(ToolSettings.stickerOutline) private var whiteOutline: Bool = true
+    @AppStorage(ToolSettings.stickerOutlineKind) private var outlineKindRaw: String = StickerOutlineKind.white.rawValue
+    @AppStorage(ToolSettings.stickerOutlineColor) private var outlineColorHex: Int = 0xFF4D6D
+    @AppStorage(ToolSettings.stickerOutlineWidth) private var outlineWidthRaw: String = StickerOutlineThickness.medium.rawValue
+    @AppStorage(ToolSettings.stickerCaptionStyle) private var captionStyleRaw: String = StickerCaptionPreset.comic.rawValue
+    @AppStorage(ToolSettings.stickerCaptionColor) private var captionColorHex: Int = 0xFFFFFF
     @AppStorage(ToolSettings.stickerCaptionPos) private var captionPosRaw: String = StickerCaptionPosition.bottom.rawValue
+    @AppStorage(ToolSettings.stickerRemoveText) private var removeText: Bool = false
 
     @State private var caption: String = ""
-    @State private var styleThumbnails: [StickerStyle: UIImage] = [:]
+    @State private var selection: InstanceSelection?
+    @State private var tab: ControlTab = .clip
+    @State private var previewMode: StickerPreviewMode = .sticker
+    @State private var isScrubbing = false
+    @StateObject private var preview = StickerPreviewModel()
+
+    private enum ControlTab: String, CaseIterable, Identifiable {
+        case clip = "片段"
+        case style = "風格"
+        case outline = "描邊"
+        case text = "文字"
+        case objects = "物件"
+
+        var id: String { rawValue }
+    }
 
     @State private var isProcessing = false
     @State private var progress: Double = 0
@@ -54,134 +73,80 @@ struct StickerMakerWorkspaceView: View {
         ToolSettings.clampEnum(captionPosRaw, fallback: .bottom)
     }
 
+    private var outlineKind: StickerOutlineKind { ToolSettings.clampEnum(outlineKindRaw, fallback: .white) }
+    private var outlineWidth: StickerOutlineThickness { ToolSettings.clampEnum(outlineWidthRaw, fallback: .medium) }
+    private var captionStyle: StickerCaptionPreset { ToolSettings.clampEnum(captionStyleRaw, fallback: .comic) }
+
+    private var outline: StickerOutline? {
+        let color: StickerRGB
+        switch outlineKind {
+        case .none: return nil
+        case .white: color = .white
+        case .black: color = .black
+        case .color: color = StickerRGB(hex: UInt32(truncatingIfNeeded: outlineColorHex))
+        }
+        return StickerOutline(color: color, radius: outlineWidth.radius)
+    }
+
     private var maxStartTime: Double {
         max(0, videoDuration - min(clipDuration, videoDuration))
     }
 
     private var currentRequest: StickerRequest? {
         videoURL.map {
-            StickerRequest(videoURL: $0, startTime: startTime, duration: clipDuration, fps: fps,
-                           style: selectedStyle, removeBackground: removeBackground, whiteOutline: whiteOutline,
-                           caption: caption, captionPosition: selectedCaptionPos)
+            StickerRequest(
+                videoURL: $0, startTime: startTime, duration: clipDuration, fps: fps,
+                style: selectedStyle, removeBackground: removeBackground, outline: outline,
+                caption: StickerCaption(text: caption, preset: captionStyle,
+                                        color: StickerRGB(hex: UInt32(truncatingIfNeeded: captionColorHex)),
+                                        position: selectedCaptionPos),
+                removeText: removeText, selection: selection)
         }
     }
 
-    /// Anything that changes what the style thumbnails show.
-    private var previewKey: String {
-        "\(videoURL?.path ?? "")|\(videoDuration)|\(startTime)|\(clipDuration)|\(removeBackground)|\(whiteOutline)"
+    /// Everything the live preview depends on; the export frame rate does not affect it.
+    private var previewRequest: StickerRequest? {
+        var request = currentRequest
+        request?.fps = StickerEngine.previewFPS
+        return videoDuration > 0 ? request : nil
     }
 
     var body: some View {
-        ToolSplitLayout {
-            // Left / Top Media Pane
-            VStack(spacing: 14) {
-                if let url = videoURL {
-                    LivePreviewCard(
-                        url: url,
-                        label: L("原片預覽")
-                    )
-                }
-
-                if statusText != nil || errorMessage != nil {
-                    StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage)
-                }
-
-                if let resultOutputs {
-                    oneTapSection
-
-                    ResultReviewCard(
-                        message: resultMessage,
-                        outputs: resultOutputs,
-                        onDiscard: {
-                            self.resultOutputs = nil
-                            self.resultMessage = nil
-                        }
-                    )
-
-                    addToPackSection
-                    StickerPackCard(store: packStore, tint: tool.accentColor)
-                }
-            }
-            .toolMediaPane()
-
-            // Right / Bottom Controls Pane
-            VStack(spacing: 14) {
-                HStack(spacing: 10) {
-                    PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "photo.on.rectangle")
-                            Text(videoURL == nil ? L("從相簿選擇影片") : L("更換影片"))
-                        }
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .iosGlass(cornerRadius: 14, tint: tool.accentColor)
+        ToolSplitLayout(pinsMedia: true) {
+            previewPane
+            controlsPane
+        }
+        .onChange(of: previewRequest, initial: true) { _, request in
+            if let request { preview.update(request, videoDuration: videoDuration) }
+        }
+        .onChange(of: tab) { old, new in
+            // The objects tab picks on the source frame; leaving it returns to the sticker.
+            if new == .objects { previewMode = .source } else if old == .objects { previewMode = .sticker }
+        }
+        .onChange(of: selectedItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let movie = try? await item.loadTransferable(type: PickedMovie.self) {
+                    await MainActor.run {
+                        videoURL = movie.url
+                        loadVideoMetadata(movie.url)
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "folder")
-                            Text(L("從檔案選擇"))
-                        }
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .iosGlass(cornerRadius: 14)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .onChange(of: selectedItem) { _, item in
-                    guard let item else { return }
-                    Task {
-                        if let movie = try? await item.loadTransferable(type: PickedMovie.self) {
-                            await MainActor.run {
-                                videoURL = movie.url
-                                loadVideoMetadata(movie.url)
-                            }
-                        }
-                    }
-                }
-                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.movie, .video, .mpeg4Movie, .quickTimeMovie]) { result in
-                    if case .success(let url) = result {
-                        let scoped = url.startAccessingSecurityScopedResource()
-                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                        let dest = FileManager.default.temporaryDirectory
-                            .appendingPathComponent(UUID().uuidString)
-                            .appendingPathExtension(url.pathExtension.isEmpty ? "mov" : url.pathExtension)
-                        if (try? FileManager.default.copyItem(at: url, to: dest)) != nil {
-                            videoURL = dest
-                            loadVideoMetadata(dest)
-                        }
-                    }
-                }
-
-                if videoURL != nil {
-                    clipRangeCard
-                    stylePickerCard
-                    optionsCard
-                    captionCard
-
-                    ActionGradientButton(
-                        title: L("製作動態貼圖"),
-                        icon: "sparkles",
-                        colors: [tool.accentColor, .purple],
-                        isBusy: isProcessing,
-                        isEnabled: !isProcessing && !isOneTapping,
-                        progress: progress
-                    ) {
-                        startProcessing()
-                    }
-                }
-
-                if resultOutputs == nil {
-                    StickerPackCard(store: packStore, tint: tool.accentColor)
                 }
             }
         }
-        .task(id: previewKey) { await refreshPreviews() }
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.movie, .video, .mpeg4Movie, .quickTimeMovie]) { result in
+            if case .success(let url) = result {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let dest = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString)
+                    .appendingPathExtension(url.pathExtension.isEmpty ? "mov" : url.pathExtension)
+                if (try? FileManager.default.copyItem(at: url, to: dest)) != nil {
+                    videoURL = dest
+                    loadVideoMetadata(dest)
+                }
+            }
+        }
         .onAppear {
             clampStoredSettings()
             if videoURL == nil, let first = initialURLs.first {
@@ -191,6 +156,123 @@ struct StickerMakerWorkspaceView: View {
         }
         .onDisappear {
             processingTask?.cancel()
+        }
+    }
+
+    // MARK: - Panes
+
+    @ViewBuilder
+    private var previewPane: some View {
+        if let videoURL {
+            StickerPreviewPane(url: videoURL, start: startTime, duration: min(clipDuration, videoDuration), mode: $previewMode,
+                               isScrubbing: isScrubbing, picksObjects: tab == .objects && removeBackground,
+                               model: preview, onToggleObject: toggleObject)
+        } else {
+            VStack(spacing: 14) {
+                PixelMascotView(height: 72, fps: 6)
+                pickerButtons
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var controlsPane: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    if videoURL != nil {
+                        Picker("", selection: $tab) {
+                            ForEach(ControlTab.allCases) { item in
+                                Text(L(item.rawValue)).tag(item)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        switch tab {
+                        case .clip: clipRangeCard
+                        case .style: stylePickerCard
+                        case .outline: outlineCard
+                        case .text: captionCard
+                        case .objects: objectsCard
+                        }
+
+                        ActionGradientButton(
+                            title: L("製作動態貼圖"),
+                            icon: "sparkles",
+                            colors: [tool.accentColor, .purple],
+                            isBusy: isProcessing,
+                            isEnabled: !isProcessing && !isOneTapping,
+                            progress: progress
+                        ) {
+                            startProcessing()
+                        }
+
+                        if statusText != nil || errorMessage != nil {
+                            StatusBannerView(resultMessage: resultMessage, errorMessage: errorMessage)
+                        }
+
+                        if let resultOutputs {
+                            VStack(spacing: 14) {
+                                oneTapSection
+
+                                ResultReviewCard(
+                                    message: resultMessage,
+                                    outputs: resultOutputs,
+                                    onDiscard: {
+                                        self.resultOutputs = nil
+                                        self.resultMessage = nil
+                                    }
+                                )
+
+                                addToPackSection
+                            }
+                            .id("result")
+                        }
+                    }
+
+                    StickerPackCard(store: packStore, tint: tool.accentColor)
+
+                    if videoURL != nil {
+                        pickerButtons
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onPreferenceChange(ResultShownKey.self) { url in
+                guard url != nil else { return }
+                withAnimation(.easeInOut) { proxy.scrollTo("result", anchor: .top) }
+            }
+        }
+    }
+
+    private var pickerButtons: some View {
+        HStack(spacing: 10) {
+            PhotosPicker(selection: $selectedItem, matching: .videos, preferredItemEncoding: .current) {
+                HStack(spacing: 6) {
+                    Image(systemName: "photo.on.rectangle")
+                    Text(videoURL == nil ? L("從相簿選擇影片") : L("更換影片"))
+                }
+                .font(.subheadline.bold())
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .iosGlass(cornerRadius: 14, tint: tool.accentColor)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showFileImporter = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder")
+                    Text(L("從檔案選擇"))
+                }
+                .font(.subheadline.bold())
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .iosGlass(cornerRadius: 14)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -206,11 +288,9 @@ struct StickerMakerWorkspaceView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if maxStartTime > 0.05 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("開始時間")).font(.caption).foregroundStyle(.secondary)
-                    Slider(value: $startTime, in: 0...maxStartTime, step: 0.1)
-                }
+            if let videoURL {
+                StickerFilmstrip(url: videoURL, videoDuration: videoDuration, length: clipDuration,
+                                 start: $startTime, isScrubbing: $isScrubbing, tint: tool.accentColor)
             }
 
             HStack {
@@ -223,6 +303,7 @@ struct StickerMakerWorkspaceView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 180)
+                .onChange(of: clipDuration) { _, _ in startTime = min(startTime, maxStartTime) }
             }
 
             HStack {
@@ -254,20 +335,18 @@ struct StickerMakerWorkspaceView: View {
                             styleRaw = style.rawValue
                         } label: {
                             VStack(spacing: 6) {
-                                Group {
-                                    if let thumb = styleThumbnails[style] {
+                                ZStack {
+                                    CheckerboardBackground(tileSize: 8)
+                                    if let thumb = preview.thumbnails[style] {
                                         Image(uiImage: thumb)
+                                            .renderingMode(.original)
                                             .resizable()
                                             .scaledToFit()
                                     } else {
-                                        ZStack {
-                                            Color.secondary.opacity(0.15)
-                                            ProgressView()
-                                        }
+                                        ProgressView()
                                     }
                                 }
-                                .frame(width: 64, height: 64)
-                                .background(CheckerboardBackground(tileSize: 8))
+                                .frame(width: 72, height: 72)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -283,22 +362,86 @@ struct StickerMakerWorkspaceView: View {
                     }
                 }
             }
+            if let error = preview.errorMessage {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
         }
         .padding(14)
         .iosGlass(cornerRadius: 18)
     }
 
-    private var optionsCard: some View {
-        VStack(spacing: 10) {
+    private var outlineCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("貼圖描邊")).font(.subheadline.bold())
+            Picker("", selection: $outlineKindRaw) {
+                ForEach(StickerOutlineKind.allCases) { kind in
+                    Text(L(kind.rawValue)).tag(kind.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            if outlineKind == .color {
+                ColorPicker(L("描邊顏色"), selection: outlineColor, supportsOpacity: false)
+                    .font(.subheadline)
+            }
+            if outlineKind != .none {
+                HStack {
+                    Text(L("粗細")).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: $outlineWidthRaw) {
+                        ForEach(StickerOutlineThickness.allCases) { width in
+                            Text(L(width.rawValue)).tag(width.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 180)
+                }
+            }
+            if !removeBackground {
+                Text(L("描邊需要開啟「AI 自動去背」（在「物件」分頁）。"))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(14)
+        .iosGlass(cornerRadius: 18)
+    }
+
+    private var outlineColor: Binding<Color> {
+        Binding {
+            let rgb = StickerRGB(hex: UInt32(truncatingIfNeeded: outlineColorHex))
+            return Color(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue)
+        } set: { color in
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            outlineColorHex = Int(StickerRGB(red: red, green: green, blue: blue).hex)
+        }
+    }
+
+    private var objectsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Toggle(L("AI 自動去背"), isOn: $removeBackground)
                 .font(.subheadline)
             if removeBackground {
-                Toggle(L("貼圖白色描邊"), isOn: $whiteOutline)
+                Text(objectHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if selection != nil {
+                    Button(L("恢復預設（最大的物件）")) { selection = nil }
+                        .font(.caption.bold())
+                }
+                Toggle(L("移除畫面文字"), isOn: $removeText)
                     .font(.subheadline)
             }
         }
         .padding(14)
         .iosGlass(cornerRadius: 18)
+    }
+
+    private var objectHint: String {
+        guard let result = preview.result, !preview.isRendering else { return L("正在偵測物件…") }
+        guard let grid = result.grid, !grid.instances.isEmpty else { return L("這個畫面沒有偵測到物件。") }
+        return L("在上方預覽點一下物件，即可保留或移除。已偵測到 %@ 個。", String(grid.instances.count))
     }
 
     @ViewBuilder
@@ -364,18 +507,57 @@ struct StickerMakerWorkspaceView: View {
                 .textFieldStyle(.roundedBorder)
                 .doneSubmit()
 
-            if !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                HStack {
-                    Text(L("文字位置")).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Picker("", selection: $captionPosRaw) {
-                        ForEach(StickerCaptionPosition.allCases) { pos in
-                            Text(L(pos.rawValue)).tag(pos.rawValue)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(StickerCaptionPreset.allCases) { preset in
+                        let isSelected = captionStyle == preset
+                        Button {
+                            HapticFeedback.selection()
+                            captionStyleRaw = preset.rawValue
+                        } label: {
+                            Text(L(preset.rawValue))
+                                .font(Font(StickerRenderer.captionFont(preset, size: 15)))
+                                .italic(preset == .handwriting)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(isSelected ? tool.accentColor.opacity(0.3) : Color.secondary.opacity(0.12), in: Capsule())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 160)
                 }
+            }
+
+            HStack(spacing: 12) {
+                ForEach(Array(StickerPalette.captionColors.enumerated()), id: \.offset) { index, rgb in
+                    let isSelected = captionColorHex == Int(rgb.hex)
+                    Button {
+                        HapticFeedback.selection()
+                        captionColorHex = Int(rgb.hex)
+                    } label: {
+                        Circle()
+                            .fill(Color(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue))
+                            .frame(width: 30, height: 30)
+                            .overlay(Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
+                            .padding(3)
+                            .overlay(Circle().stroke(isSelected ? tool.accentColor : .clear, lineWidth: 2.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("文字顏色 %@", String(index + 1)))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+
+            HStack {
+                Text(L("文字位置")).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Picker("", selection: $captionPosRaw) {
+                    ForEach(StickerCaptionPosition.allCases) { pos in
+                        Text(L(pos.rawValue)).tag(pos.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 160)
             }
         }
         .padding(14)
@@ -389,6 +571,22 @@ struct StickerMakerWorkspaceView: View {
         fps = ToolSettings.clampOption(fps, allowed: [10, 12, 15], fallback: 12)
         styleRaw = selectedStyle.rawValue
         captionPosRaw = selectedCaptionPos.rawValue
+        outlineKindRaw = outlineKind.rawValue
+        outlineWidthRaw = outlineWidth.rawValue
+        captionStyleRaw = captionStyle.rawValue
+    }
+
+    /// Keeps or removes one detected object. The last kept object cannot be removed.
+    private func toggleObject(_ label: UInt8) {
+        guard let result = preview.result, let grid = result.grid, !preview.isRendering else { return }
+        var kept = result.kept
+        if kept.remove(label) == nil { kept.insert(label) }
+        guard !kept.isEmpty else {
+            HapticFeedback.notify(.warning)
+            return
+        }
+        HapticFeedback.selection()
+        selection = InstanceSelection(grid: grid, kept: kept)
     }
 
     private func loadVideoMetadata(_ url: URL) {
@@ -398,7 +596,8 @@ struct StickerMakerWorkspaceView: View {
         statusText = nil
         startTime = 0
         videoDuration = 0
-        styleThumbnails = [:]
+        selection = nil
+        preview.reset()
 
         Task {
             let asset = AVURLAsset(url: url)
@@ -406,27 +605,6 @@ struct StickerMakerWorkspaceView: View {
                 videoDuration = dur
                 if startTime > maxStartTime { startTime = 0 }
             }
-        }
-    }
-
-    private func refreshPreviews() async {
-        guard videoDuration > 0, let request = currentRequest else { return }
-        styleThumbnails = [:]
-        do {
-            // Wait for the slider to settle before decoding.
-            try await Task.sleep(for: .milliseconds(300))
-            let work = Task.detached(priority: .userInitiated) {
-                try await StickerEngine.stylePreviews(request)
-            }
-            let previews = try await withTaskCancellationHandler {
-                try await work.value
-            } onCancel: {
-                work.cancel()
-            }
-            try Task.checkCancellation()
-            styleThumbnails = previews
-        } catch {
-            // Cancelled by a newer change, or the frame could not be read.
         }
     }
 
@@ -513,7 +691,7 @@ struct StickerMakerWorkspaceView: View {
                 try Task.checkCancellation()
                 let all = [normal] + variants
                 print("[StickerMaker] one-tap sizes: \(all.map { $0.data.count })")
-                try packStore.createPack(name: request.caption, stickers: all.map(\.data))
+                try packStore.createPack(name: request.caption.text, stickers: all.map(\.data))
                 try packStore.sendToWhatsApp()
                 session.markResultHandled()
                 HapticFeedback.notify(.success)

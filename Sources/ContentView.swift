@@ -414,22 +414,18 @@ struct ToolWorkspaceSheet: View {
         ZStack {
             MeshBackdropView().ignoresSafeArea()
 
+            if tool.kind == .stickerMaker {
+                // Its preview stays pinned, so the workspace does its own scrolling.
+                VStack(spacing: 10) {
+                    sheetHeader
+                    StickerMakerWorkspaceView(tool: tool, initialURLs: initialURLs)
+                }
+                .padding([.horizontal, .top], 18)
+            } else {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 18) {
-                    HStack {
-                        AnimatedPixelIcon(icon: tool.icon, pixelSize: 4)
-                        VStack(alignment: .leading) {
-                            Text(tool.title).font(.title2.bold())
-                            Text(tool.funnyTag).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button(L("關閉")) { attemptClose() }
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .iosGlass(cornerRadius: 12)
-                    }
+                    sheetHeader
                     .id("sheetTop")
 
                     switch tool.kind {
@@ -452,7 +448,7 @@ struct ToolWorkspaceSheet: View {
                     case .imagesToPDF:
                         ImagesToPDFWorkspaceView(tool: tool, initialURLs: initialURLs)
                     case .stickerMaker:
-                        StickerMakerWorkspaceView(tool: tool, initialURLs: initialURLs)
+                        EmptyView()
                     }
                 }
                 .padding(18)
@@ -462,6 +458,7 @@ struct ToolWorkspaceSheet: View {
                 // Jump back to the top so the result preview and its Save/Discard buttons are visible.
                 guard url != nil else { return }
                 withAnimation(.easeInOut) { proxy.scrollTo("sheetTop", anchor: .top) }
+            }
             }
             }
         }
@@ -510,6 +507,22 @@ struct ToolWorkspaceSheet: View {
             Button(L("好"), role: .cancel) {}
         } message: {
             Text(saveBeforeCloseError ?? "")
+        }
+    }
+
+    private var sheetHeader: some View {
+        HStack {
+            AnimatedPixelIcon(icon: tool.icon, pixelSize: 4)
+            VStack(alignment: .leading) {
+                Text(tool.title).font(.title2.bold())
+                Text(tool.funnyTag).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(L("關閉")) { attemptClose() }
+                .font(.subheadline.bold())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .iosGlass(cornerRadius: 12)
         }
     }
 

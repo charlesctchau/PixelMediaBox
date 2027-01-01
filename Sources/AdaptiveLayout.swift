@@ -20,6 +20,9 @@ struct ToolSplitLayout: Layout {
     var spacing: CGFloat = 16
     var wideThreshold: CGFloat = 700
     var mediaFraction: CGFloat = 0.48
+    /// Fill the offered height so the panes can scroll on their own: the media pane stays put.
+    /// Needs exactly two subviews, the media pane first.
+    var pinsMedia = false
 
     private func isWide(_ width: CGFloat) -> Bool { width >= wideThreshold }
 
@@ -37,6 +40,7 @@ struct ToolSplitLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 390
         let all = Array(subviews)
+        if pinsMedia { return proposal.replacingUnspecifiedDimensions(by: CGSize(width: width, height: 600)) }
         guard isWide(width) else {
             return CGSize(width: width, height: stackHeight(all, width: width))
         }
@@ -47,8 +51,30 @@ struct ToolSplitLayout: Layout {
                                                 stackHeight(right, width: cols.right)))
     }
 
+    private func placePinned(media: LayoutSubview, controls: LayoutSubview, in bounds: CGRect) {
+        func put(_ view: LayoutSubview, _ rect: CGRect) {
+            view.place(at: rect.origin, anchor: .topLeading, proposal: ProposedViewSize(rect.size))
+        }
+        if isWide(bounds.width) {
+            let cols = columnWidths(bounds.width)
+            put(media, CGRect(x: bounds.minX, y: bounds.minY, width: cols.left,
+                               height: min(cols.left + 40, bounds.height)))
+            put(controls, CGRect(x: bounds.minX + cols.left + spacing, y: bounds.minY, width: cols.right, height: bounds.height))
+        } else {
+            // The media pane shrinks with the available height, e.g. while the keyboard is up.
+            let height = min(bounds.width + 40, (bounds.height * 0.48).rounded())
+            put(media, CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: height))
+            put(controls, CGRect(x: bounds.minX, y: bounds.minY + height + spacing / 2, width: bounds.width,
+                                 height: max(0, bounds.height - height - spacing / 2)))
+        }
+    }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let all = Array(subviews)
+        if pinsMedia, all.count == 2 {
+            placePinned(media: all[0], controls: all[1], in: bounds)
+            return
+        }
         func place(_ views: [LayoutSubview], x: CGFloat, width: CGFloat) {
             var y = bounds.minY
             for v in views {
